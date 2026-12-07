@@ -164,7 +164,15 @@ class ExtractionLLM:
                 # "keep_alive" is accepted by /api/generate and ignored harmlessly
                 # by servers that do not implement it.
                 "keep_alive": "4h",
-                "options": {"temperature": 0.1, "num_ctx": 8192},
+                # 4096, not 8192: the KV cache is allocated for the FULL
+                # context even though the prompt is tiny. Measured across all
+                # 395 episodes the largest content is 8,239 chars (~2,400
+                # tokens) and the p95 is 1,327 chars, so 4096 comfortably
+                # covers every case including the index. On this 32 GB host
+                # the 17 GB weights plus an 8192-token KV cache tipped the box
+                # into memory-pressure eviction - the model was unloaded and
+                # reloaded mid-queue (~180s per reload).
+                "options": {"temperature": 0.1, "num_ctx": 4096},
                 "format": "json",
             },
         )
