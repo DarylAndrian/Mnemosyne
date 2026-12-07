@@ -18,7 +18,14 @@ class OllamaEmbedder:
     async def embed(self, text: str) -> list[float]:
         resp = await self._client.post(
             f"{self._url}/api/embed",
-            json={"model": self._model, "input": text},
+            # keep_alive must be set on EVERY Ollama endpoint we touch, not just
+            # /api/generate. The extraction pipeline alternates embed (this
+            # model) with generate (the 17 GB chat model); an embed without
+            # keep_alive lets Ollama treat the resident chat model as evictable,
+            # and each eviction costs a ~180s cold reload that exceeds the
+            # extract timeout. Measured 2026-12-08: warm generate 32s vs
+            # post-embed generate 180s with load 179s.
+            json={"model": self._model, "input": text, "keep_alive": "4h"},
         )
         resp.raise_for_status()
         data = resp.json()
@@ -30,7 +37,7 @@ class OllamaEmbedder:
     async def embed_batch(self, texts: list[str]) -> list[list[float]]:
         resp = await self._client.post(
             f"{self._url}/api/embed",
-            json={"model": self._model, "input": texts},
+            json={"model": self._model, "input": texts, "keep_alive": "4h"},
         )
         resp.raise_for_status()
         return resp.json().get("embeddings") or []

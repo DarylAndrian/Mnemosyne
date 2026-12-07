@@ -101,7 +101,13 @@ class ExtractionLLM:
         self._url = settings.ollama_url.rstrip("/")
         self._model = settings.extract_model
         # Extraction prompts can run 5-20s on CPU with 3b models
-        self._client = httpx.AsyncClient(timeout=180.0)
+        # 600s, not 180s: on this CPU-only host a cold load of the 17 GB chat
+        # model measures 157-180s on its own, so a 180s timeout could never be
+        # satisfied by a cold call - every such episode died with ReadTimeout
+        # and the queue looked broken when it was merely reloading weights.
+        # Must stay ABOVE engine.EXTRACT_TIMEOUT_SECONDS (210 -> 620) or the
+        # engine gives up first and the raise here is never observed.
+        self._client = httpx.AsyncClient(timeout=600.0)
 
     async def extract(
         self,

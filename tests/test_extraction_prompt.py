@@ -91,3 +91,20 @@ def test_generate_payload_keeps_model_resident():
     assert '"keep_alive"' in src, (
         "ExtractionLLM._generate must send keep_alive so the model stays resident"
     )
+
+
+def test_embed_payload_keeps_chat_model_resident():
+    """/api/embed must pin keep_alive too, not just /api/generate.
+
+    The pipeline alternates embed (nomic) with generate (the 17 GB chat model).
+    An embed without keep_alive lets Ollama evict the chat model, and every
+    subsequent generate pays a ~180s cold reload that exceeds the extract
+    timeout - which surfaces as ReadTimeout on the whole queue.
+    """
+    import inspect
+    from server.embeddings import ollama as emb_mod
+
+    src = inspect.getsource(emb_mod)
+    assert src.count('"keep_alive"') >= 2, (
+        "both embed() and embed_batch() must send keep_alive"
+    )

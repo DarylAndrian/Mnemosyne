@@ -61,7 +61,7 @@ ACCESS_BOOST_CAP = 2.0
 NEAR_DUP_TOKEN_OVERLAP = 0.97
 
 MAX_PROCESS_ATTEMPTS = 3
-EXTRACT_TIMEOUT_SECONDS = 210
+EXTRACT_TIMEOUT_SECONDS = 620
 # resolve() refuses to merge names below this surface similarity unless
 # fuzzy or force is set. Bigram-Jaccard over normalised names: "Slingshot
 # Results Hub" vs "Renaldi Tjahaya" scores ~0.03, real variants score 0.5+.
