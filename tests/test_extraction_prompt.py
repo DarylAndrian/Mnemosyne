@@ -73,3 +73,21 @@ def test_every_allowed_relation_type_has_a_static_query_branch():
         if t == "RELATED_TO":
             continue
         assert f"'{t}'" in fallback, f"{t} missing from the RELATED_TO fallback guard"
+
+
+def test_generate_payload_keeps_model_resident():
+    """The /api/generate payload must pin keep_alive.
+
+    Ollama's default keep_alive is 5 minutes. A serial extraction queue that is
+    slower than that unloads the model between calls, and on this CPU-only box a
+    cold load is 157s against a 180s read timeout - so every episode failed with
+    ReadTimeout while the model was merely being evicted and reloaded. If this
+    assertion fails, the queue degrades into an eviction loop again.
+    """
+    import inspect
+    from server.llm import extract as extract_mod
+
+    src = inspect.getsource(extract_mod.ExtractionLLM._generate)
+    assert '"keep_alive"' in src, (
+        "ExtractionLLM._generate must send keep_alive so the model stays resident"
+    )

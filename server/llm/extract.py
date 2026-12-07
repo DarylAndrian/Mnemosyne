@@ -146,6 +146,18 @@ class ExtractionLLM:
                 # that ran 144s per episode instead of 12s. Non-reasoning
                 # models ignore this field (verified against qwen2.5:3b).
                 "think": False,
+                # Keep the model resident across the serial extraction queue.
+                # Ollama's default keep_alive is 5 minutes, so a queue that
+                # runs slower than one episode per 5 minutes unloads the model
+                # between calls and every call pays a full cold load. Measured
+                # on this box (CPU-only, 17 GB weights): load 157.2s of a
+                # 157.8s request -- generation itself is 11-18 tok/s once warm.
+                # The 180s read timeout below cannot absorb a reload PLUS a
+                # real prompt, so every episode failed with ReadTimeout and the
+                # queue looked like a backlog when it was an eviction loop.
+                # "keep_alive" is accepted by /api/generate and ignored harmlessly
+                # by servers that do not implement it.
+                "keep_alive": "4h",
                 "options": {"temperature": 0.1, "num_ctx": 8192},
                 "format": "json",
             },
