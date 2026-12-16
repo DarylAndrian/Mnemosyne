@@ -1,6 +1,6 @@
 """Entity / relationship / fact extraction via local Ollama LLM.
 
-Tuned for qwen2.5:3b on CPU: tight JSON-only prompt, validation, and
+Tuned for a local CPU-only model: tight JSON-only prompt, validation, and
 retry-on-parse-failure (max 2 retries).
 """
 
@@ -150,7 +150,8 @@ class ExtractionLLM:
                 # Reasoning models (Gemma 4, Qwen3, ...) burn their whole
                 # output budget thinking before answering; with format="json"
                 # that ran 144s per episode instead of 12s. Non-reasoning
-                # models ignore this field (verified against qwen2.5:3b).
+                # models ignore this field (verified against both the old
+                # qwen2.5:3b and the current Gemma 26B-A4B).
                 "think": False,
                 # Keep the model resident across the serial extraction queue.
                 # Ollama's default keep_alive is 5 minutes, so a queue that
@@ -163,7 +164,14 @@ class ExtractionLLM:
                 # queue looked like a backlog when it was an eviction loop.
                 # "keep_alive" is accepted by /api/generate and ignored harmlessly
                 # by servers that do not implement it.
-                "keep_alive": "4h",
+                # Keep the model resident FOREVER. Daryl's decision (2026-12-08):
+                # this box is server-only, so the model should never idle out and
+                # never make a caller pay a reload. "-1" is Ollama's "never unload"
+                # and MUST be an integer - the string "-1" is rejected with HTTP 400.
+                # A per-request keep_alive overrides the OLLAMA_KEEP_ALIVE server
+                # default, so this has to say -1 explicitly or the server default
+                # gets silently downgraded back to a timeout.
+                "keep_alive": -1,
                 # 4096, not 8192: the KV cache is allocated for the FULL
                 # context even though the prompt is tiny. Measured across all
                 # 395 episodes the largest content is 8,239 chars (~2,400

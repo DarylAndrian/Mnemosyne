@@ -25,7 +25,7 @@ class OllamaEmbedder:
             # and each eviction costs a ~180s cold reload that exceeds the
             # extract timeout. Measured 2026-12-08: warm generate 32s vs
             # post-embed generate 180s with load 179s.
-            json={"model": self._model, "input": text, "keep_alive": "4h"},
+            json={"model": self._model, "input": text, "keep_alive": -1},
         )
         resp.raise_for_status()
         data = resp.json()
@@ -37,7 +37,7 @@ class OllamaEmbedder:
     async def embed_batch(self, texts: list[str]) -> list[list[float]]:
         resp = await self._client.post(
             f"{self._url}/api/embed",
-            json={"model": self._model, "input": texts, "keep_alive": "4h"},
+            json={"model": self._model, "input": texts, "keep_alive": -1},
         )
         resp.raise_for_status()
         return resp.json().get("embeddings") or []

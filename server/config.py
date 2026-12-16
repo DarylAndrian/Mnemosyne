@@ -33,7 +33,13 @@ class Settings:
     neo4j_password: str = field(default_factory=lambda: os.environ.get("NEO4J_PASSWORD", "neo4j"))
 
     ollama_url: str = field(default_factory=lambda: os.environ.get("OLLAMA_URL", "http://localhost:11434"))
-    extract_model: str = field(default_factory=lambda: os.environ.get("EXTRACT_MODEL", "qwen2.5:3b"))
+    # Default must be the model actually deployed, never the banned qwen2.5:3b.
+    # A stale default is a live trap: pm2 pins EXTRACT_MODEL over this, so it
+    # works today, but a pm2 re-save / fresh deploy / container move that loses
+    # the env var silently falls back to a model Daryl deleted from Ollama and
+    # extraction fails outright with a 404. Keep this in sync with the deployed
+    # model (verified 2026-12-08 against the running process).
+    extract_model: str = field(default_factory=lambda: os.environ.get("EXTRACT_MODEL", "HammerAI/gemma-4-26b-a4b-heretic"))
     embed_model: str = field(default_factory=lambda: os.environ.get("EMBED_MODEL", "nomic-embed-text"))
 
     mcp_host: str = field(default_factory=lambda: os.environ.get("MCP_HOST", "0.0.0.0"))

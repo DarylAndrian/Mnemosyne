@@ -64,7 +64,7 @@ No build step and no internet needed -- plain HTML/JS with vis-network vendored 
 | `NEO4J_USER` | `neo4j` | Neo4j username |
 | `NEO4J_PASSWORD` | (required) | Neo4j password |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama API URL |
-| `EXTRACT_MODEL` | `qwen2.5:3b` | LLM for entity extraction |
+| `EXTRACT_MODEL` | `HammerAI/gemma-4-26b-a4b-heretic` | LLM for entity extraction |
 | `EMBED_MODEL` | `nomic-embed-text` | Embedding model (768-dim) |
 | `MCP_HOST` | `0.0.0.0` | Bind address |
 | `MCP_PORT` | `8080` | Listen port |
@@ -178,7 +178,7 @@ Add to your Hermes config:
 ## Infrastructure
 
 - **Neo4j 5.26** (Community) -- graph + vector + full-text in one container
-- **Ollama 0.32+** -- qwen2.5:3b (extraction) + nomic-embed-text (embeddings)
+- **Ollama 0.32+** -- HammerAI/gemma-4-26b-a4b-heretic (extraction) + nomic-embed-text (embeddings)
 - **Python 3.11+** -- FastMCP server with Streamable HTTP transport
 - **Docker Compose** -- Neo4j only (Ollama stays native)
 

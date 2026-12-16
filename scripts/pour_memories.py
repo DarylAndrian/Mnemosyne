@@ -125,7 +125,7 @@ MEMORIES = [
         "Runs on port 8080. Neo4j on localhost:7687 (bolt). "
         "Ollama on localhost:11434 (native, not Docker). "
         "API key auth via Bearer token. "
-        "Models: qwen2.5:3b (extraction) + nomic-embed-text (768-dim embeddings). "
+        "Models: HammerAI/gemma-4-26b-a4b-heretic (extraction) + nomic-embed-text (768-dim embeddings). "
         "GitHub repo: https://github.com/DarylAndrian/Mnemosyne",
         ["mnemosyne", "mcp", "server", "infrastructure"]
     ),
