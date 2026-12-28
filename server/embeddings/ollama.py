@@ -25,7 +25,13 @@ class OllamaEmbedder:
             # and each eviction costs a ~180s cold reload that exceeds the
             # extract timeout. Measured 2026-12-08: warm generate 32s vs
             # post-embed generate 180s with load 179s.
-            json={"model": self._model, "input": text, "keep_alive": -1},
+            #
+            # "30m" NOT -1: Daryl 2026-12-28 - the box sits idle most of the
+            # time and pinning the 16 GB model forever left RAM at 95%. 30 min
+            # of grace keeps back-to-back extraction warm while letting the
+            # machine breathe between batches. Measured: pinned = 1.4 GB free,
+            # idle = 23.4 GB free.
+            json={"model": self._model, "input": text, "keep_alive": "30m"},
         )
         resp.raise_for_status()
         data = resp.json()
@@ -37,7 +43,7 @@ class OllamaEmbedder:
     async def embed_batch(self, texts: list[str]) -> list[list[float]]:
         resp = await self._client.post(
             f"{self._url}/api/embed",
-            json={"model": self._model, "input": texts, "keep_alive": -1},
+            json={"model": self._model, "input": texts, "keep_alive": "30m"},
         )
         resp.raise_for_status()
         return resp.json().get("embeddings") or []

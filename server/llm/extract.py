@@ -164,14 +164,16 @@ class ExtractionLLM:
                 # queue looked like a backlog when it was an eviction loop.
                 # "keep_alive" is accepted by /api/generate and ignored harmlessly
                 # by servers that do not implement it.
-                # Keep the model resident FOREVER. Daryl's decision (2026-12-08):
-                # this box is server-only, so the model should never idle out and
-                # never make a caller pay a reload. "-1" is Ollama's "never unload"
-                # and MUST be an integer - the string "-1" is rejected with HTTP 400.
-                # A per-request keep_alive overrides the OLLAMA_KEEP_ALIVE server
-                # default, so this has to say -1 explicitly or the server default
-                # gets silently downgraded back to a timeout.
-                "keep_alive": -1,
+                # Keep the model warm across the serial extraction queue, but do
+                # NOT pin it forever. Daryl 2026-12-28: this box is used as a
+                # server and sits idle most of the time; pinning the 16 GB model
+                # permanently left RAM at 95% with nothing running. "30m" keeps
+                # back-to-back queue items hot (they are ~2.7 min apart) while
+                # letting the memory go when the batch finishes.
+                # Measured: pinned -> 1.4 GB free, idle -> 23.4 GB free.
+                # NOTE "-1" must be an integer if you ever want never-unload;
+                # the string "-1" is rejected with HTTP 400.
+                "keep_alive": "30m",
                 # 4096, not 8192: the KV cache is allocated for the FULL
                 # context even though the prompt is tiny. Measured across all
                 # 395 episodes the largest content is 8,239 chars (~2,400
