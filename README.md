@@ -45,12 +45,15 @@ The server starts on `http://0.0.0.0:8080/mcp`. Health check at `/health`.
 
 An Obsidian-style graph viewer is served at `http://<HOST_IP>:8080/` (same port as MCP).
 
-- Force-directed graph of entities, colored by type
-- Click a node: aliases, facts, episodes, 1-3 hop neighborhood
+- Force-directed graph of entities, colored by type, sized by number of connections
+- Click a node: its connections light up; aliases, facts, episodes, 1-3 hop neighborhood
 - Double-click: expand neighborhood
-- Recall box: hybrid RAG search (same pipeline as the `recall` tool)
-- Filters by entity type, node limit, include episodes
-- Paste `MCP_API_KEY` or an agent token in the top-right to unlock API calls
+- Search bar: hybrid RAG search (same pipeline as the `recall` tool)
+- Type buttons hide or show each entity type (episodes start hidden); hidden types do not count toward the node limit, which is in Settings
+- Keyboard: focus the graph, then arrows move between dots, Enter expands, + and - zoom
+- Paste `MCP_API_KEY` or an agent token in Settings to unlock API calls
+- Works on phones: the details panel moves to the bottom
+- Light and dark themes: follows your system until you pick one in Settings
 
 No build step and no internet needed -- plain HTML/JS with vis-network vendored in
 `frontend/vendor/`. The API endpoints (`/api/graph`, `/api/entity`, `/api/recall`,

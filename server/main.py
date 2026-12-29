@@ -391,6 +391,8 @@ async def _mount_api(app):
             limit = 400
         limit = max(10, min(limit, 2000))
         q_type = request.query_params.get("type", "").strip()
+        # exclude_types=A,B drops entities of those types. A missing e.type is "Concept".
+        exclude_types = [t.strip() for t in request.query_params.get("exclude_types", "").split(",") if t.strip()]
         include_episodes = request.query_params.get("include_episodes", "false").lower() in ("1", "true", "yes")
         include_inactive = request.query_params.get("include_inactive", "false").lower() in ("1", "true", "yes")
 
@@ -404,29 +406,32 @@ async def _mount_api(app):
         # episodes: soft-deleted material should not appear in the graph.
         # Entities with no episode at all are kept - they are real orphans.
         entity_visibility = (
-            "$include_inactive = true "
+            "($include_inactive = true "
             "OR NOT (e)-[:MENTIONED_IN]->(:Episode) "
             "OR EXISTS { MATCH (e)-[:MENTIONED_IN]->(ep:Episode) "
-            "            WHERE coalesce(ep.active, true) = true }"
+            "            WHERE coalesce(ep.active, true) = true })"
         )
+        # Type exclusion is applied in Cypher, before LIMIT, so excluded types
+        # never take up slots. Values are bound as parameters.
+        type_visibility = "NOT (coalesce(e.type, 'Concept') IN $exclude_types)"
 
         # Entities
         try:
             if q_type:
                 rows = await engine.graph.run(
                     "MATCH (e:Entity {type: $t}) "
-                    f"WHERE {entity_visibility} "
+                    f"WHERE {entity_visibility} AND {type_visibility} "
                     "RETURN e.id AS id, e.name AS name, e.type AS type, "
                     "e.description AS description, e.aliases AS aliases, coalesce(e.access_count,0) AS ac LIMIT $limit",
-                    t=q_type, limit=limit, include_inactive=include_inactive,
+                    t=q_type, limit=limit, include_inactive=include_inactive, exclude_types=exclude_types,
                 )
             else:
                 rows = await engine.graph.run(
                     "MATCH (e:Entity) "
-                    f"WHERE {entity_visibility} "
+                    f"WHERE {entity_visibility} AND {type_visibility} "
                     "RETURN e.id AS id, e.name AS name, e.type AS type, "
                     "e.description AS description, e.aliases AS aliases, coalesce(e.access_count,0) AS ac LIMIT $limit",
-                    limit=limit, include_inactive=include_inactive,
+                    limit=limit, include_inactive=include_inactive, exclude_types=exclude_types,
                 )
         except Exception as exc:
             return _cors(JSONResponse({"nodes": [], "edges": [], "error": str(exc)}, status_code=500))
@@ -460,10 +465,10 @@ async def _mount_api(app):
                 if len(edge_rows) < 5 and len(id_to_name) < limit:
                     extra = await engine.graph.run(
                         "MATCH (a:Entity)-[r]->(b:Entity) "
-                        "WHERE a.id IN $ids "
+                        "WHERE a.id IN $ids AND NOT (coalesce(b.type, 'Concept') IN $exclude_types) "
                         "RETURN a.id AS from_id, b.id AS to_id, type(r) AS rel_type, "
                         "b.name AS to_name, b.type AS to_type, b.id AS to_id2 LIMIT $limit",
-                        ids=list(id_to_name.keys()), limit=limit,
+                        ids=list(id_to_name.keys()), limit=limit, exclude_types=exclude_types,
                     )
                     # add missing outside nodes
                     for er in extra:
@@ -533,9 +538,10 @@ async def _mount_api(app):
                     extra_ents = await engine.graph.run(
                         "MATCH (e:Entity)-[r:MENTIONED_IN]->(ep:Episode) "
                         "WHERE ep.id IN $ep_ids AND e.id IS NOT NULL "
+                        f"AND {type_visibility} "
                         "RETURN DISTINCT e.id AS id, e.name AS name, e.type AS type, "
                         "e.description AS description, e.aliases AS aliases LIMIT $limit",
-                        ep_ids=ep_ids, limit=limit,
+                        ep_ids=ep_ids, limit=limit, exclude_types=exclude_types,
                     )
                     for r in extra_ents:
                         nid = r.get("id")
@@ -555,9 +561,10 @@ async def _mount_api(app):
                     link_rows = await engine.graph.run(
                         "MATCH (e:Entity)-[r:MENTIONED_IN]->(ep:Episode) "
                         "WHERE ep.id IN $ep_ids AND e.id IS NOT NULL AND ep.id IS NOT NULL "
+                        f"AND {type_visibility} "
                         "RETURN e.id AS from_id, ep.id AS to_id, coalesce(r.target, ep.id) AS target "
                         "LIMIT $limit",
-                        ep_ids=ep_ids, limit=max(limit, 500),
+                        ep_ids=ep_ids, limit=max(limit, 500), exclude_types=exclude_types,
                     )
                     for lr in link_rows:
                         fid = lr.get("from_id")
@@ -575,6 +582,11 @@ async def _mount_api(app):
             except Exception:
                 pass
 
+        # Drop any edge whose endpoint is not a returned node (e.g. an excluded
+        # type reached through a fallback path), so nothing dangles.
+        node_ids = {n["id"] for n in nodes}
+        edges = [e for e in edges if e["source"] in node_ids and e["target"] in node_ids]
+
         return _cors(JSONResponse({"nodes": nodes, "edges": edges, "counts": {"nodes": len(nodes), "edges": len(edges)}}))
 
     async def api_entity(request: Request):
@@ -583,6 +595,30 @@ async def _mount_api(app):
             return _cors(JSONResponse({"error": "missing ?name="}, status_code=400))
         # reuse engine.context for neighborhood
         data = await engine.context(name, depth_limit=100)
+        # Give each edge its endpoint node types so the UI can colour expanded
+        # nodes. HTTP-only: engine.context (and the MCP context tool) is unchanged.
+        node_ids = {
+            i for e in data.get("edges", []) for i in (e.get("source"), e.get("target")) if isinstance(i, str)
+        }
+        types: dict[str, str] = {}
+        if node_ids:
+            try:
+                type_rows = await engine.graph.run(
+                    "MATCH (n:Entity) WHERE n.id IN $ids RETURN n.id AS id, 'Entity' AS kind, n.type AS type "
+                    "UNION ALL "
+                    "MATCH (n:Episode) WHERE n.id IN $ids RETURN n.id AS id, 'Episode' AS kind, null AS type",
+                    ids=list(node_ids),
+                )
+                for tr in type_rows:
+                    if tr.get("kind") == "Episode":
+                        types[tr["id"]] = "Episode"
+                    else:
+                        types[tr["id"]] = tr.get("type") or "Concept"
+            except Exception:
+                types = {}
+        for e in data.get("edges", []):
+            e["from_type"] = types.get(e.get("source"), "Concept")
+            e["to_type"] = types.get(e.get("target"), "Concept")
         # Also fetch entity details + facts
         details = {}
         try:

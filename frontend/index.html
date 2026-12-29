@@ -4,347 +4,684 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Mnemosyne — Memory Graph</title>
+<script>
+  (() => {
+    let saved = null;
+    try { saved = localStorage.getItem('mnem_theme'); } catch {}
+    document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  })();
+</script>
 <script src="vendor/vis-network.min.js"></script>
 <style>
-  :root{--bg:#0f1115;--panel:#1a1d24;--panel2:#232730;--border:#2a2f3a;--text:#e6e8eb;--muted:#9aa0ad;--accent:#7c5cff;--accent2:#3fb5ff;--green:#2ecc71;--red:#ff5c5c;--yellow:#f5c518}
-  *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto}
-  a{color:var(--accent2)}::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2e3440;border-radius:8px}
-  /* layout */
-  .app{display:grid;grid-template-rows:46px 1fr;grid-template-columns:300px 1fr 340px;height:100vh;overflow:hidden}
-  .topbar{grid-column:1/4;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--border)}
-  .brand{font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
-  .brand i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:inline-block}
-  .stats{margin-left:8px;display:flex;gap:10px;color:var(--muted);font-size:12px}
-  .stats b{color:var(--text)}
+  :root{--bg:#0c0e13;--panel:#12151c;--card:#181b23;--control:#1c2029;--border:#2c323e;--line:#232834;--text:#e6e8eb;--muted:#9aa0ad;--accent:#a793ff;--green:#8be8b3;--red:#ff8a8a;--yellow:#f5c518;--field:#161922;--field-border:#7a72b0;--hover:#4a5263;--scroll:#2e3440;--shadow:rgba(0,0,0,.55);color-scheme:dark}
+  :root[data-theme=light]{--bg:#f7f8fb;--panel:#ffffff;--card:#ffffff;--control:#ffffff;--border:#d3d7e0;--line:#e2e5ec;--text:#1b1f2a;--muted:#565d6d;--accent:#5b3fd6;--green:#0f7a43;--red:#c02a2a;--yellow:#8a6100;--field:#ffffff;--field-border:#7a5fd6;--hover:#9aa2b4;--scroll:#c3c8d3;--shadow:rgba(30,35,60,.18);color-scheme:light}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:8px}
+  [hidden]{display:none!important}
+  button,input{font:inherit;color:inherit}
+  button{background:var(--control);border:1px solid var(--border);border-radius:12px;min-height:40px;padding:0 14px;cursor:pointer}
+  button:hover{border-color:var(--hover)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  input[type=password],input[type=search]{background:var(--field);border:1px solid var(--field-border);border-radius:12px;outline:0;min-height:44px;padding:0 14px;width:100%}
+  input[type=password]:focus,input[type=search]:focus{border-color:var(--accent)}
+
+  .app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  header{position:relative;z-index:5;display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  h1{margin:0;font-size:17px;width:200px;flex:none}
+  .search{flex:1;max-width:680px;min-width:0;position:relative}
+  .search input{font-size:15px}
   .spacer{flex:1}
-  .token-box{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:4px 6px}
-  .token-box input{background:transparent;border:0;color:var(--text);outline:0;width:220px;font-size:12px}
-  .btn{appearance:none;border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:12px}
-  .btn:hover{border-color:#3a4150}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  .btn.small{padding:4px 8px;font-size:11px}
-  .sidebar-left{border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
-  .sidebar-right{border-left:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
-  .pane{padding:12px;overflow:auto}
-  .pane h3{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
-  .field label{font-size:11px;color:var(--muted)}
-  .field input,.field select{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;outline:0;font-size:12px}
-  .field input:focus,.field select:focus{border-color:var(--accent)}
-  .row{display:flex;gap:6px;align-items:center}
-  .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .chip{font-size:11px;padding:3px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--muted)}
-  .legend{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
-  .dot{width:10px;height:10px;border-radius:50%}
-  .graph-wrap{position:relative;background:radial-gradient(1200px 600px at 50% -10%, #1a1d24 0%, #0f1115 60%);overflow:hidden}
-  #mynetwork{position:absolute;inset:0}
-  .overlay{position:absolute;left:10px;bottom:10px;display:flex;gap:6px}
-  .overlay .btn{background:rgba(26,29,36,.9);backdrop-filter:blur(6px)}
-  .detail-empty{color:var(--muted);font-size:12px;padding:20px;text-align:center}
-  .kv{margin:6px 0;display:grid;grid-template-columns:80px 1fr;gap:6px;font-size:12px}
-  .kv span:first-child{color:var(--muted)}
-  .edges{margin-top:8px;max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px}
-  .edge-row{padding:6px 8px;border-bottom:1px solid var(--border);font-size:11px;display:flex;gap:6px}
-  .edge-row:last-child{border:0}
-  .edge-row b{color:var(--accent2);font-weight:600}
-  .ep{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);margin-bottom:6px;font-size:11px}
-  .ep b{font-size:11px}
-  .recall-hit{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);margin-bottom:6px}
-  .recall-hit .meta{color:var(--muted);font-size:10px;margin-top:4px}
-  .badge{font-size:10px;padding:2px 6px;border-radius:999px;background:#2a2f3a;color:var(--muted);border:1px solid var(--border)}
-  .badge.person{background:rgba(124,92,255,.15);color:#b8a7ff;border-color:rgba(124,92,255,.3)}
-  .badge.project{background:rgba(63,181,255,.15);color:#8ed1ff;border-color:rgba(63,181,255,.3)}
-  .badge.concept{background:rgba(46,204,113,.12);color:#8be8b3}
-  @media(max-width:1100px){.app{grid-template-columns:260px 1fr 300px}}@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:46px 1fr}.sidebar-left,.sidebar-right{display:none}.app.show-left .sidebar-left{display:flex}.app.show-right .sidebar-right{display:flex}}
+  .stats{display:flex;gap:10px;color:var(--muted);font-size:12px;white-space:nowrap}
+  .stats b{color:var(--text)}
+  .status{font-size:12px;white-space:nowrap;color:var(--muted)}
+  .status.ok{color:var(--green)}.status.bad{color:var(--red)}.status.warn{color:var(--yellow)}
+
+  main{flex:1;display:flex;min-height:0}
+  .stage{flex:1;position:relative;min-width:0;min-height:0}
+  #network{position:absolute;inset:0}
+  .chips{position:absolute;left:14px;right:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+  .chip{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;font-size:12px;white-space:nowrap}
+  .chip[aria-pressed=false]{text-decoration:line-through;color:var(--muted)}
+  .chip[aria-pressed=false] .dot{opacity:.4}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+  .foot{position:absolute;left:14px;bottom:14px;display:flex;gap:10px;align-items:center;pointer-events:none}
+  .foot button{pointer-events:auto}
+  .foot span{color:var(--muted);font-size:12px}
+
+  aside{width:360px;flex:none;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+  .grip{display:none}
+  .body{overflow:auto;padding:18px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+  .body>*{flex:none}
+  h2{margin:0;font-size:19px;overflow-wrap:anywhere}
+  h3{margin:10px 0 0;font-size:13px}
+  p{margin:0;overflow-wrap:anywhere}
+  .muted{color:var(--muted);font-size:12px}
+  .block{display:block}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #network:focus-visible{outline-offset:-3px}
+  .title{display:flex;align-items:center;gap:10px}
+  .title h2{flex:1;min-width:0}
+  .tabs{display:flex;gap:6px}
+  .tabs button{flex:1}
+  .tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+  .item{display:flex;align-items:center;gap:10px;text-align:left;width:100%}
+  .item .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere;text-align:left;width:100%;display:block}
+  button.card{padding:10px 12px}
+  .clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .card.open .clamp{-webkit-line-clamp:unset}
+  .tag{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:6px 4px 0 0}
+  summary{cursor:pointer;min-height:32px;color:var(--muted)}
+
+  .pop{position:fixed;z-index:10;top:66px;right:16px;width:320px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 82px);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 50px var(--shadow);padding:16px;display:flex;flex-direction:column;gap:10px}
+  .pop>*{flex:none}
+  #results{position:absolute;top:calc(100% + 8px);left:0;right:auto;width:max(100%,440px);max-width:none}
+  label.check{display:flex;gap:8px;align-items:center;min-height:36px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  input[type=checkbox]{accent-color:var(--accent)}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1}
+  .seg button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+
+  @media(max-width:1180px){h1{width:auto}}
+  @media(max-width:1000px){.stats{display:none}}
+  @media(max-width:860px){
+    header{gap:8px;padding:10px 12px;flex-wrap:nowrap}
+    h1,.spacer,.status.ok{display:none}
+    #btnHelp{width:44px;padding:0;flex:none}
+    .status{font-size:11px;white-space:normal}
+    .search input{font-size:16px}
+    main{flex-direction:column}
+    .chips{left:8px;right:0;top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+    .chip{flex:none;min-height:40px}
+    .foot{left:8px;bottom:8px}
+    .foot{right:8px}
+    .foot button{flex:none}
+    .foot span{font-size:11px}
+    aside{width:auto;height:34%;border-left:0;border-top:1px solid var(--border);border-radius:20px 20px 0 0}
+    aside.tall{height:72%}
+    .grip{display:block;border:0;background:transparent;min-height:28px;border-radius:0}
+    .grip::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--hover);margin:0 auto}
+    .body{padding:4px 14px 16px}
+    .pop,#results{position:fixed;top:66px;left:12px;right:12px;width:auto}
+    #btnSettings{font-size:0;width:48px;padding:0;flex:none}
+    #btnSettings::before{content:"⋯";font-size:20px}
+  }
+  @media(max-width:950px) and (max-height:500px) and (orientation:landscape){
+    main{flex-direction:row}
+    aside,aside.tall{width:44%;height:auto;border-top:0;border-left:1px solid var(--border);border-radius:0}
+    .grip{display:none}
+    .body{padding:12px 14px}
+  }
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <div class="topbar">
-    <div class="brand"><i></i> Mnemosyne <span style="color:var(--muted);font-weight:400">— memory graph</span></div>
-    <div class="stats" id="stats"> <span>entities <b id="s-ent">–</b></span> <span>episodes <b id="s-ep">–</b></span> <span>facts <b id="s-fact">–</b></span> <span id="s-status" class="badge">offline</span></div>
+<div class="app">
+  <header>
+    <h1>Mnemosyne</h1>
+    <div class="search">
+    <form id="searchForm" role="search">
+      <input id="q" type="search" placeholder="Ask your memory, then press Enter" aria-label="Ask your memory" autocomplete="off" />
+    </form>
+    <div class="pop" id="results" hidden></div>
+    </div>
     <div class="spacer"></div>
-    <div class="token-box" title="MCP_API_KEY or per-agent token (Bearer)">
-      <span style="color:var(--muted);font-size:11px">token</span>
-      <input id="token" type="password" placeholder="paste MCP_API_KEY" />
-      <button class="btn small" id="btnSave">Save</button>
-    </div>
-    <button class="btn" id="btnReload">Reload graph</button>
-    <button class="btn" id="btnFit">Fit</button>
-  </div>
+    <div class="stats"><span>entities <b id="s-ent">–</b></span><span>episodes <b id="s-ep">–</b></span><span>facts <b id="s-fact">–</b></span></div>
+    <span class="status" id="status" role="status">● offline</span>
+    <button id="btnHelp" aria-label="Help">?</button>
+    <button id="btnSettings">Settings</button>
+  </header>
 
-  <div class="sidebar-left">
-    <div class="pane" style="border-bottom:1px solid var(--border)">
-      <h3>Search / Recall</h3>
-      <div class="field"><input id="q" placeholder="ask the memory: Xiaomi API endpoint?" /></div>
-      <div class="row"><button class="btn primary" id="btnRecall">Recall</button><span id="recallMeta" style="color:var(--muted);font-size:11px"></span></div>
-      <div id="recallOut" style="margin-top:8px"></div>
-    </div>
-    <div class="pane" style="border-bottom:1px solid var(--border)">
-      <h3>Filters</h3>
-      <div class="field"><label>Entity type</label>
-        <select id="fType"><option value="">All types</option><option>Person</option><option>Project</option><option>Service</option><option>API</option><option>Tool</option><option>Decision</option><option>Concept</option><option>Task</option><option>Episode</option></select>
-      </div>
-      <div class="field"><label>Node limit <span id="limitVal" style="color:var(--muted)">400</span></label><input id="fLimit" type="range" min="50" max="1200" value="400" step="50" /></div>
-      <div class="row" style="margin-bottom:8px"><label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="fEpisodes" checked /> include episodes</label><label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-left:auto"><input type="checkbox" id="fPhysics" checked /> physics</label></div>
-      <button class="btn" style="width:100%" id="btnApply">Apply filters</button>
-      <div style="margin-top:10px"><h3 style="margin-bottom:6px">Legend</h3><div class="legend" id="legend"></div></div>
-    </div>
-    <div class="pane" style="flex:1">
-      <h3>Episodes (recent)</h3>
-      <div id="epList" style="display:flex;flex-direction:column;gap:6px"></div>
-    </div>
-  </div>
-
-  <div class="graph-wrap">
-    <div id="mynetwork"></div>
-    <div class="overlay">
-      <button class="btn small" id="btnCenter">Center</button>
-      <span id="graphMeta" class="badge">0 nodes · 0 edges</span>
-    </div>
-  </div>
-
-  <div class="sidebar-right">
-    <div class="pane" style="border-bottom:1px solid var(--border)">
-      <h3>Selection</h3>
-      <div id="detail"><div class="detail-empty">Click a node to inspect<br><span style="font-size:11px;color:var(--muted)">Shows aliases, facts, episodes, and 1-3 hop neighborhood like Obsidian.</span></div></div>
-    </div>
-    <div class="pane" style="flex:1;overflow:auto">
-      <h3>How to use</h3>
-      <div style="color:var(--muted);font-size:11px;line-height:1.6">
-        <b style="color:var(--text)">Graph</b> — force-directed like Obsidian.<br>
-        • Drag to pan, scroll to zoom<br>
-        • Click node → details + highlight<br>
-        • Double-click → expand neighborhood<br>
-        • Use filters to slice by type<br>
-        <b style="color:var(--text)">Recall</b> — hybrid RAG (vector+keyword+graph) same as <code>recall()</code>.<br>
-        <b style="color:var(--text)">Deploy</b> — just send this <code>frontend/</code> folder + updated <code>server/main.py</code> to the host. No npm build.
+  <main>
+    <div class="stage">
+      <div id="network" tabindex="0" role="application" aria-label="Memory graph. Arrow keys move between connected dots, Enter expands, Escape clears, plus and minus zoom."></div>
+      <span class="sr" id="announce" aria-live="polite"></span>
+      <div class="chips" id="chips"></div>
+      <div class="foot">
+        <button id="btnWhole">Show whole graph</button>
+        <span id="graphMeta" role="status"></span>
       </div>
     </div>
+    <aside id="side">
+      <button class="grip" id="grip" aria-label="Resize details panel"></button>
+      <div class="body" id="panel"></div>
+    </aside>
+  </main>
+
+  <div class="pop" id="help" role="dialog" aria-label="Help" hidden>
+    <div>Drag to move, scroll or pinch to zoom.</div>
+    <div>Click a dot to see its connections. Double-click to expand them.</div>
+    <div>Click a type to hide or show it.</div>
+    <div>Bigger dots have more connections.</div>
+    <div>Keyboard, with the graph focused: Down goes to a neighbour, Left and Right circle around, Up goes back, Enter expands, + and - zoom.</div>
+    <div>Search looks through your memories by meaning, keywords and connections.</div>
+    <button type="button" data-close>Close</button>
+  </div>
+
+  <div class="pop" id="settings" role="dialog" aria-label="Settings" hidden>
+    <label for="token"><b>Access token</b></label>
+    <input id="token" type="password" placeholder="Paste MCP_API_KEY or agent token" />
+    <button id="btnSave">Save token</button>
+    <label for="fLimit">Node limit <span class="muted" id="limitVal">400</span></label>
+    <input id="fLimit" type="range" min="50" max="1200" step="50" value="400" />
+    <div id="themeLabel"><b>Theme</b></div>
+    <div class="seg" role="group" aria-labelledby="themeLabel">
+      <button type="button" data-set-theme="light">Light</button>
+      <button type="button" data-set-theme="dark">Dark</button>
+    </div>
+    <label class="check"><input type="checkbox" id="fPhysics" checked /> Gentle motion (physics)</label>
+    <button id="btnReload">Reload graph</button>
+    <div class="muted">Tap a dot to see its connections. Tap a type to hide or show it.</div>
+    <button type="button" data-close>Close</button>
   </div>
 </div>
 
 <script>
-const TYPE_COLOR = { Person:'#7c5cff', Project:'#3fb5ff', Service:'#ff7ab6', API:'#f5c518', Tool:'#2ecc71', Decision:'#ff8a3d', Concept:'#8be8b3', Task:'#b8a7ff', Episode:'#9aa0ad', Concept2:'#9aa0ad' };
-const FALLBACK = '#8b95a5';
-function colorFor(t){ return TYPE_COLOR[t] || FALLBACK; }
-const legendEl = document.getElementById('legend');
-Object.entries(TYPE_COLOR).forEach(([k,c])=>{ const d=document.createElement('div'); d.className='legend-item'; d.innerHTML=`<span class="dot" style="background:${c}"></span>${k}`; legendEl.appendChild(d); });
+// Memory text comes from agents and web pages, so it is only ever set as text,
+// never parsed as HTML. Build every element through el().
+function el(tag, props, ...kids){
+  const node = document.createElement(tag);
+  Object.assign(node, props || {});
+  node.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false && k !== ''));
+  return node;
+}
+const $ = id => document.getElementById(id);
 
-const tokenInput = document.getElementById('token');
-const LS_KEY='mnem_token';
-tokenInput.value = localStorage.getItem(LS_KEY)||'';
-document.getElementById('btnSave').onclick=()=>{ localStorage.setItem(LS_KEY, tokenInput.value.trim()); toast('Token saved'); refreshAll(); };
-function authHeaders(){ const t=(localStorage.getItem(LS_KEY)||tokenInput.value||'').trim(); return t? { 'Authorization':'Bearer '+t } : {}; }
-function toast(msg){ const el=document.getElementById('graphMeta'); const old=el.textContent; el.textContent=msg; setTimeout(()=>el.textContent=old,1600); }
+// Graph colours are drawn on a canvas, so they live here rather than in CSS.
+const THEMES = {
+  dark: {
+    types:{ Person:'#8f75ff', Project:'#3fb5ff', Service:'#ff7ab6', API:'#f5c518', Tool:'#2ecc71', Decision:'#ff8a3d', Concept:'#8be8b3', Task:'#c9bcff', Episode:'#9aa0ad' },
+    fallback:'#8b95a5', text:'#e6e8eb', halo:'#0c0e13', ring:'#ffffff', recall:'#f5c518',
+    edge:'#8a93b8', edgeAlpha:0.7, dimEdge:0.07, dimNode:0.12, hot:'#a793ff', edgeText:'#c9bcff', glow:'88'
+  },
+  light: {
+    types:{ Person:'#6a48e0', Project:'#0b7fc4', Service:'#d63384', API:'#a87b00', Tool:'#138a4a', Decision:'#d35a0a', Concept:'#0f8f86', Task:'#9b6fd0', Episode:'#6b7280' },
+    fallback:'#64748b', text:'#1b1f2a', halo:'#f7f8fb', ring:'#1b1f2a', recall:'#c2410c',
+    edge:'#6b7394', edgeAlpha:0.85, dimEdge:0.1, dimNode:0.18, hot:'#5b3fd6', edgeText:'#4c32b8', glow:'55'
+  }
+};
+const theme = () => THEMES[document.documentElement.dataset.theme] || THEMES.dark;
+const colorFor = t => Object.hasOwn(theme().types, t) ? theme().types[t] : theme().fallback;
+const dot = type => { const d = el('span', {className:'dot'}); d.style.background = colorFor(type); return d; };
+const relName = t => String(t || '').replace(/_/g, ' ').toLowerCase();
 
-let network, nodesDS, edgesDS;
-let lastGraph = {nodes:[], edges:[]};
-
-function initNetwork(){
-  const container = document.getElementById('mynetwork');
-  nodesDS = new vis.DataSet([]);
-  edgesDS = new vis.DataSet([]);
-  const data = { nodes: nodesDS, edges: edgesDS };
-  const options = {
-    physics:{ enabled:true, solver:'forceAtlas2Based', forceAtlas2Based:{ gravitationalConstant:-45, centralGravity:0.005, springLength:120, springConstant:0.06 }, stabilization:{ iterations:120 } },
-    interaction:{ hover:true, tooltipDelay:120, navigationButtons:false, zoomView:true, dragView:true },
-    nodes:{ shape:'dot', scaling:{ min:6, max:26, label:{ min:11, max:14 } }, font:{ color:'#e6e8eb', size:11, face:'Inter', strokeWidth:0 }, borderWidth:1, borderWidthSelected:2 },
-    edges:{ smooth:{ type:'continuous' }, color:{ color:'#2a3342', highlight:'#7c5cff', hover:'#3fb5ff' }, font:{ color:'#9aa0ad', size:9, align:'top', strokeWidth:0 }, arrows:{ to:{ enabled:false } }, width:1, hoverWidth:1.4, selectionWidth:1.8 }
-  };
-  network = new vis.Network(container, data, options);
-  network.on('click', params=>{
-    if(params.nodes.length===1){ const id=params.nodes[0]; showDetails(id); highlight(id); }
-    else if(params.edges.length===1){ const e=edgesDS.get(params.edges[0]); if(e) showEdge(e); }
-  });
-  network.on('doubleClick', params=>{
-    if(params.nodes.length===1){ const id=params.nodes[0]; expandNode(id); }
-  });
-  network.on('stabilizationIterationsDone', ()=>{ network.setOptions({ physics:{ enabled: document.getElementById('fPhysics').checked } }); });
+function ago(iso){
+  const t = Date.parse(String(iso || '').replace(/(\.\d{3})\d+/, '$1'));
+  if(Number.isNaN(t)) return '';
+  const rel = new Intl.RelativeTimeFormat('en', { numeric:'auto' });
+  const sec = (t - Date.now()) / 1000;
+  for(const [unit, size] of [['year',31536000],['month',2592000],['week',604800],['day',86400],['hour',3600],['minute',60]])
+    if(Math.abs(sec) >= size) return rel.format(Math.round(sec / size), unit);
+  return 'just now';
 }
 
-function highlight(id){
-  // fade others
-  const allNodes = nodesDS.get();
-  const connected = network.getConnectedNodes(id).concat([id]);
-  const set = new Set(connected);
-  allNodes.forEach(n=>{
-    const isConn = set.has(n.id);
-    nodesDS.update({ id:n.id, opacity: isConn?1:0.18, font:{ color: isConn? '#e6e8eb':'#6b7280' } });
-  });
-  const allEdges = edgesDS.get();
-  allEdges.forEach(e=>{
-    const active = e.from===id || e.to===id;
-    edgesDS.update({ id:e.id, color: active? { color:'#7c5cff' } : { color:'rgba(42,51,66,.35)' }, width: active?1.6:1 });
-  });
-}
+const LS_KEY = 'mnem_token';
+const THEME_KEY = 'mnem_theme';
+const narrow = matchMedia('(max-width:860px)');
+const nodesDS = new vis.DataSet([]);
+const edgesDS = new vis.DataSet([]);
+let network;
+let graph = { nodes:new Map(), edges:new Map() };   // everything loaded, before type filters
+let hidden = new Set(['Episode']);
+let selected = null;
+let recalled = new Set();
+let tab = 'top';
+let episodes = [];
+let loadSeq = 0, detailSeq = 0, recallSeq = 0;
 
-async function fetchJSON(url, opts={}){
-  const headers = { ...authHeaders(), ...(opts.headers||{}) };
-  const r = await fetch(url, { ...opts, headers });
-  if(!r.ok){ const txt=await r.text(); throw new Error(r.status+' '+txt.slice(0,300)); }
+async function fetchJSON(url){
+  const token = (localStorage.getItem(LS_KEY) || '').trim();
+  const r = await fetch(url, { headers: token ? { Authorization:'Bearer ' + token } : {} });
+  if(!r.ok){ const err = new Error(r.status + ' ' + (await r.text()).slice(0, 200)); err.status = r.status; throw err; }
   return r.json();
 }
+
+function setStatus(text, cls){ const s = $('status'); s.textContent = '● ' + text; s.className = 'status ' + cls; }
+let toastTimer;
+function meta(){ $('graphMeta').textContent = `${nodesDS.length} nodes · ${edgesDS.length} links`; }
+function toast(msg){ clearTimeout(toastTimer); $('graphMeta').textContent = msg; toastTimer = setTimeout(meta, 2500); }
+
+/* ---------- graph ---------- */
+
+function initNetwork(){
+  network = new vis.Network($('network'), { nodes:nodesDS, edges:edgesDS }, {
+    autoResize:true,
+    physics:{ solver:'forceAtlas2Based', forceAtlas2Based:{ gravitationalConstant:-55, centralGravity:0.008, springLength:100, springConstant:0.06, avoidOverlap:0.4 }, maxVelocity:40, minVelocity:0.8, stabilization:{ iterations:250, fit:true } },
+    interaction:{ hover:true, tooltipDelay:120, hideEdgesOnDrag:false },
+    nodes:{ shape:'dot', borderWidth:0, borderWidthSelected:3, font:{ size:14, face:'system-ui, Segoe UI, sans-serif', strokeWidth:4 } },
+    edges:{ smooth:{ type:'continuous' }, width:1, hoverWidth:1, selectionWidth:1, arrows:{ to:{ enabled:false } }, font:{ size:11, face:'system-ui, Segoe UI, sans-serif', strokeWidth:4 } }
+  });
+  network.on('click', p => {
+    closePops();
+    if(p.nodes.length) select(p.nodes[0]);
+    else if(p.edges.length) showEdge(p.edges[0]);
+    else select(null);
+  });
+  network.on('doubleClick', p => { if(p.nodes.length) expandNode(p.nodes[0]); });
+  network.on('stabilizationIterationsDone', () => {
+    network.setOptions({ physics:{ enabled:$('fPhysics').checked } });
+    selected === null ? network.fit() : focusSelection();
+  });
+}
+
+function visibleGraph(){
+  const nodes = [...graph.nodes.values()].filter(n => !hidden.has(n.type));
+  const ids = new Set(nodes.map(n => n.id));
+  const edges = [...graph.edges.values()].filter(e => ids.has(e.from) && ids.has(e.to));
+  const degree = new Map(nodes.map(n => [n.id, 0]));
+  edges.forEach(e => { degree.set(e.from, degree.get(e.from) + 1); degree.set(e.to, degree.get(e.to) + 1); });
+  nodes.sort((a, b) => degree.get(b.id) - degree.get(a.id));
+  return { nodes, edges, degree };
+}
+
+function neighbours(id, edges){
+  const near = new Set();
+  edges.forEach(e => { if(e.from === id) near.add(e.to); if(e.to === id) near.add(e.from); });
+  near.delete(id);
+  return near;
+}
+
+// Re-applies size, labels and highlight to the visible graph.
+// reset=true swaps the whole data set and lets the layout settle again.
+function draw(reset){
+  const { nodes, edges, degree } = visibleGraph();
+  if(selected !== null && !degree.has(selected)) selected = null;
+  const near = selected === null ? null : neighbours(selected, edges).add(selected);
+  const look = theme();
+  const maxLabels = narrow.matches ? 5 : 14;
+  const labelled = new Set((near ? nodes.filter(n => near.has(n.id)) : nodes).slice(0, maxLabels).map(n => n.id));
+  if(selected !== null) labelled.add(selected);
+
+  const visNodes = nodes.map(n => {
+    const c = colorFor(n.type);
+    const marked = n.id === selected || recalled.has(n.id);
+    const size = Math.min(52, 5 + Math.pow(degree.get(n.id), 0.8) * 3.4) * (marked ? 1.3 : 1);
+    const ring = n.id === selected ? look.ring : recalled.has(n.id) ? look.recall : null;
+    return {
+      id:n.id, size,
+      font:{ size: Math.round(Math.min(32, 15 + size * 0.4)), color:look.text, strokeColor:look.halo },
+      label: labelled.has(n.id) ? n.label : ' ',
+      title: [n.label + ' · ' + n.type, n.description, n.aliases.length ? 'aliases: ' + n.aliases.join(', ') : ''].filter(Boolean).join('\n'),   // plain text to vis
+      opacity: near && !near.has(n.id) ? look.dimNode : 1,
+      borderWidth: ring ? 3 : 0,
+      color:{ background:c, border:ring || c, highlight:{ background:c, border:look.ring }, hover:{ background:c, border:look.ring } },
+      shadow: size > 18 && (!near || near.has(n.id)) ? { enabled:true, color:c + look.glow, size:22, x:0, y:0 } : { enabled:false }
+    };
+  });
+  let labels = 0;
+  const visEdges = edges.map(e => {
+    const hot = e.from === selected || e.to === selected;
+    return {
+      id:e.id, from:e.from, to:e.to,
+      label: hot && ++labels <= 12 ? relName(e.label) : ' ',
+      title: relName(e.label),
+      font:{ color:look.edgeText, strokeColor:look.halo },
+      width: hot ? 1.8 : 1,
+      color:{ color: hot ? look.hot : look.edge, opacity: hot ? 1 : near ? look.dimEdge : look.edgeAlpha, highlight:look.hot, hover:look.hot }
+    };
+  });
+
+  if(reset){
+    nodesDS.clear(); edgesDS.clear();
+    network.setOptions({ physics:{ enabled:true } });
+    nodesDS.add(visNodes); edgesDS.add(visEdges);
+    network.stabilize(250);
+  } else {
+    nodesDS.update(visNodes); edgesDS.update(visEdges);
+  }
+  meta();
+}
+
+function focusSelection(){
+  if(selected === null) return;
+  const { edges } = visibleGraph();
+  network.fit({ nodes:[...neighbours(selected, edges), selected], maxZoomLevel:1.3, animation:{ duration:400 } });
+}
+
+function select(id){
+  selected = id;
+  draw(false);
+  if(id !== null){ network.selectNodes([id], false); focusSelection(); }
+  else network.unselectAll();
+  renderPanel();
+}
+
+function showEdge(id){
+  const e = graph.edges.get(id);
+  if(!e) return;
+  detailSeq++;
+  const close = el('button', { type:'button' }, 'Close');
+  close.onclick = () => select(null);
+  $('panel').replaceChildren(
+    el('div', {className:'title'}, el('h2', {}, relName(e.label)), close),
+    ...[e.from, e.to].map(nid => graph.nodes.get(nid)).filter(Boolean).map(n => nodeButton(n)));
+}
+
+// Right/Down and Left/Up step through the neighbours of the dot you started from.
+let ringFrom = null;
+function onGraphKey(ev){
+  if(ev.key === '+' || ev.key === '=' || ev.key === '-'){
+    network.moveTo({ scale: network.getScale() * (ev.key === '-' ? 0.8 : 1.25) });
+  } else if(ev.key === 'Escape'){
+    ringFrom = null; select(null);
+  } else if(ev.key === 'Enter' && selected !== null){
+    expandNode(selected);
+  } else if(ev.key.startsWith('Arrow')){
+    const { nodes, edges } = visibleGraph();
+    if(!nodes.length) return;
+    const step = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : -1;
+    let next;
+    if(selected === null) next = nodes[0].id;
+    else {
+      const near = neighbours(selected, edges);
+      const ring = nodes.filter(n => near.has(n.id)).map(n => n.id);
+      // Up/Down walk into a neighbour; Left/Right circle around the current centre.
+      if(ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){
+        const around = ringFrom !== null ? nodes.filter(n => neighbours(ringFrom, edges).has(n.id)).map(n => n.id) : [];
+        const list = around.includes(selected) ? around : nodes.map(n => n.id);
+        next = list[(list.indexOf(selected) + step + list.length) % list.length];
+      } else if(ev.key === 'ArrowDown' && ring.length){ ringFrom = selected; next = ring[0]; }
+      else if(ev.key === 'ArrowUp') { next = ringFrom ?? ring[0]; ringFrom = null; }
+    }
+    if(next === undefined || next === null || !graph.nodes.has(next)) return;
+    select(next);
+    const n = graph.nodes.get(next);
+    $('announce').textContent = `${n.label}, ${n.type}, ${neighbours(next, edges).size} connections`;
+  } else return;
+  ev.preventDefault();
+}
+
+function renderChips(){
+  const types = new Set([...Object.keys(theme().types), ...[...graph.nodes.values()].map(n => n.type), ...hidden]);
+  $('chips').replaceChildren(...[...types].map(type => {
+    const b = el('button', { type:'button', className:'chip' }, dot(type), type);
+    b.setAttribute('aria-pressed', String(!hidden.has(type)));
+    b.onclick = () => {
+      if(hidden.has(type)) hidden.delete(type); else hidden.add(type);
+      renderChips();
+      // Hide at once; the reload refills the node limit with what is still shown.
+      draw(true); renderPanel();
+      loadGraph();
+    };
+    return b;
+  }));
+}
+
+async function loadGraph(){
+  const seq = ++loadSeq;
+  clearTimeout(toastTimer);
+  $('graphMeta').textContent = 'loading…';
+  try{
+    const episodesOn = !hidden.has('Episode');
+    const exclude = [...hidden].filter(t => t !== 'Episode').join(',');
+    const data = await fetchJSON(`/api/graph?limit=${$('fLimit').value}&include_episodes=${episodesOn}&exclude_types=${encodeURIComponent(exclude)}`);
+    if(seq !== loadSeq) return;
+    graph = { nodes:new Map(), edges:new Map() };
+    recalled = new Set();
+    (data.nodes || []).forEach(n => graph.nodes.set(n.id, { id:n.id, label:String(n.label || n.id), type:n.type || n.group || 'Concept', description:n.description || '', aliases:n.aliases || [] }));
+    (data.edges || []).forEach(e => {
+      const from = e.source || e.from, to = e.target || e.to;
+      if(!from || !to) return;
+      const id = e.id || `${from}->${e.label}->${to}`;
+      graph.edges.set(id, { id, from, to, label:e.label });
+    });
+    renderChips(); draw(true); renderPanel();
+    if(!graph.nodes.size) toast('No entities yet');
+  }catch(e){
+    if(seq !== loadSeq) return;
+    console.error(e);
+    if(e.status === 401){ toast('Add your access token in Settings'); openPop('settings'); }
+    else toast('Could not load the graph');
+  }
+}
+
+async function expandNode(id){
+  const node = graph.nodes.get(id);
+  if(!node || node.type === 'Episode') return;
+  toast('expanding…');
+  const seq = loadSeq;
+  try{
+    const data = await fetchJSON(`/api/entity?name=${encodeURIComponent(node.label)}`);
+    if(seq !== loadSeq) return;   // the graph was reloaded meanwhile
+    let added = 0;
+    (data.context?.edges || []).forEach(e => {
+      const from = e.source || e.from, to = e.target || e.to;
+      if(!from || !to) return;
+      [[from, e.from, e.from_type], [to, e.to, e.to_type]].forEach(([nid, label, type]) => {
+        if(!graph.nodes.has(nid)){ graph.nodes.set(nid, { id:nid, label:String(label || nid), type:type || 'Concept', description:'', aliases:[] }); added++; }
+      });
+      const eid = `${from}->${e.type}->${to}`;
+      if(!graph.edges.has(eid)){ graph.edges.set(eid, { id:eid, from, to, label:e.type }); added++; }
+    });
+    if(added){ network.setOptions({ physics:{ enabled:true } }); draw(false); renderPanel(); network.stabilize(120); toast(`added ${added}`); }
+    else toast('nothing new');
+  }catch(e){ console.error(e); toast('Could not expand'); }
+}
+
+/* ---------- side panel ---------- */
+
+function nodeButton(node, count){
+  const b = el('button', { type:'button', className:'item' }, dot(node.type), el('span', {className:'name'}, node.label), count !== undefined && el('span', {className:'muted'}, String(count)));
+  b.onclick = () => select(node.id);
+  return b;
+}
+
+function textCard(title, body, foot, tags){
+  const b = el('button', { type:'button', className:'card' },
+    title && el('b', {}, title),
+    el('span', {className:'clamp'}, body),
+    foot && el('span', {className:'muted block'}, foot),
+    (tags || []).map(t => el('span', {className:'tag'}, String(t))));
+  b.setAttribute('aria-expanded', 'false');
+  b.onclick = () => b.setAttribute('aria-expanded', String(b.classList.toggle('open')));
+  return b;
+}
+
+function renderPanel(){
+  const seq = ++detailSeq;
+  const panel = $('panel');
+  const { nodes, edges, degree } = visibleGraph();
+  const node = selected === null ? null : graph.nodes.get(selected);
+  panel.scrollTop = 0;
+
+  if(!node){
+    const tabs = el('div', {className:'tabs'}, [['top','Most connected'], ['recent','Recent memories']].map(([key, name]) => {
+      const b = el('button', { type:'button' }, name);
+      b.setAttribute('aria-pressed', String(tab === key));
+      b.onclick = () => { tab = key; renderPanel(); };
+      return b;
+    }));
+    const list = tab === 'top'
+      ? nodes.slice(0, 12).map(n => nodeButton(n, degree.get(n.id)))
+      : episodes.map(ep => textCard(
+          String(ep.summary || ep.content || ep.id).slice(0, 90),
+          String(ep.content || ''),
+          [ep.source_agent_id, ago(ep.created_at), ep.active === false && 'deleted'].filter(Boolean).join(' · '),
+          ep.tags));
+    panel.replaceChildren(tabs, ...list);
+    if(!list.length) panel.append(el('p', {className:'muted'}, 'Nothing to show yet.'));
+    return;
+  }
+
+  const near = neighbours(node.id, edges);
+  const close = el('button', { type:'button' }, 'Close');
+  close.onclick = () => select(null);
+  const extra = el('div', { className:'body' });
+  extra.style.cssText = 'padding:0;overflow:visible;flex:none';
+  panel.replaceChildren(
+    el('div', {className:'title'}, dot(node.type), el('h2', {}, node.label), close),
+    el('div', {className:'muted'}, `${node.type} · ${near.size} connections`),
+    extra);
+  if(node.description) extra.append(el('p', {}, node.description));
+  if(node.aliases.length) extra.append(el('p', {className:'muted'}, (node.type === 'Episode' ? 'Tags: ' : 'Also known as: ') + node.aliases.join(', ')));
+  if(near.size){
+    extra.append(el('h3', {}, 'Connected to'), ...nodes.filter(n => near.has(n.id)).slice(0, 30).map(n => nodeButton(n)));
+  }
+  if(node.type !== 'Episode') loadDetail(node, extra, seq);
+}
+
+async function loadDetail(node, box, seq){
+  const loading = el('p', {className:'muted'}, 'loading…');
+  box.append(loading);
+  try{
+    const data = await fetchJSON(`/api/entity?name=${encodeURIComponent(node.label)}`);
+    if(seq !== detailSeq) return;
+    loading.remove();
+    const ent = data.entity || {};
+    const facts = ent.facts || [], eps = ent.episodes || [], edges = data.context?.edges || [];
+    if(ent.description && !node.description) box.prepend(el('p', {}, ent.description));
+    if(facts.length) box.append(el('h3', {}, 'Facts'), ...facts.map(f => el('div', {className:'card'}, String(f.content), el('div', {className:'muted'}, `confidence ${f.confidence}`))));
+    if(eps.length) box.append(el('h3', {}, 'Memories'), ...eps.map(ep => textCard(String(ep.summary || '').slice(0, 90), String(ep.content || ''))));
+    if(edges.length) box.append(el('details', {},
+      el('summary', {}, `Wider neighbourhood (${edges.length})`),
+      edges.slice(0, 40).map(e => el('div', {className:'muted'}, `${e.from} — ${relName(e.type)} — ${e.to}`))));
+  }catch(e){
+    if(seq !== detailSeq) return;
+    console.error(e);
+    loading.textContent = 'Could not load details.';
+  }
+}
+
+/* ---------- recall ---------- */
+
+function showNodeFor(hit){
+  const names = (hit.entities || []).map(s => String(s).toLowerCase());
+  const all = [...graph.nodes.values()].filter(n => !hidden.has(n.type));
+  const node = all.find(n => n.id === hit.episode_id) || all.find(n => names.includes(n.label.toLowerCase()));
+  if(!node) return false;
+  closePops();
+  select(node.id);
+  return true;
+}
+
+async function doRecall(){
+  const q = $('q').value.trim(); if(!q) return;
+  const seq = ++recallSeq;
+  const out = $('results');
+  const close = el('button', { type:'button' }, 'Close');
+  close.onclick = dismiss;
+  out.replaceChildren(el('p', {className:'muted'}, 'searching…'));
+  openPop('results');
+  try{
+    const data = await fetchJSON(`/api/recall?q=${encodeURIComponent(q)}&top_k=6`);
+    if(seq !== recallSeq) return;
+    const hits = data.results || [];
+    const found = data.graph_context?.entities_found || [];
+    const names = new Set(found.map(s => String(s).toLowerCase()));
+    recalled = new Set([...graph.nodes.values()].filter(n => names.has(n.label.toLowerCase())).map(n => n.id));
+    draw(false);
+    const note = data.error || (!hits.length ? 'No matches.' : data.no_good_match ? 'No strong match. These are the closest.' : '');
+    const cards = hits.map(h => {
+      const card = el('button', { type:'button', className:'card' },
+        el('span', {className:'clamp'}, String(h.content)),
+        el('span', {className:'muted block'}, [h.kind, h.score !== undefined && `score ${h.score}`, ago(h.created_at), ...(h.entities || []), h.still_valid === false && 'superseded'].filter(Boolean).join(' · ')));
+      card.onclick = () => {
+        if(showNodeFor(h)) return;
+        card.classList.toggle('open');
+        toast('Not in the current graph view');
+      };
+      return card;
+    });
+    out.replaceChildren(
+      ...(note ? [el('p', {className:'muted'}, note)] : []),
+      ...cards,
+      ...(data.graph_context?.paths || []).slice(0, 4).map(path => el('p', {className:'muted'}, path)),
+      ...(found.length ? [el('p', {className:'muted'}, 'Related: ' + found.join(', '))] : []),
+      close);
+  }catch(e){
+    if(seq !== recallSeq) return;
+    console.error(e);
+    out.replaceChildren(el('p', {}, e.status === 401 ? 'Add your access token in Settings.' : 'Search failed.'), close);
+  }
+}
+
+/* ---------- stats, episodes, popovers ---------- */
 
 async function refreshStats(){
   try{
     const h = await fetchJSON('/api/stats');
-    document.getElementById('s-ent').textContent = h.stats?.entities ?? h.entities ?? '–';
-    document.getElementById('s-ep').textContent = h.stats?.episodes ?? h.episodes ?? '–';
-    document.getElementById('s-fact').textContent = h.stats?.facts ?? h.facts ?? '–';
-    const ok = h.ok ?? h.neo4j;
-    const badge=document.getElementById('s-status');
-    badge.textContent = ok? 'online' : 'degraded';
-    badge.style.background = ok? 'rgba(46,204,113,.15)':'rgba(255,92,92,.15)';
-    badge.style.color = ok? '#8be8b3':'#ff8a8a';
-    badge.style.borderColor = ok? 'rgba(46,204,113,.3)':'rgba(255,92,92,.3)';
+    $('s-ent').textContent = h.stats?.entities ?? h.entities ?? '–';
+    $('s-ep').textContent = h.stats?.episodes ?? h.episodes ?? '–';
+    $('s-fact').textContent = h.stats?.facts ?? h.facts ?? '–';
+    (h.ok ?? h.neo4j) ? setStatus('online', 'ok') : setStatus('degraded', 'bad');
   }catch(e){
-    const badge=document.getElementById('s-status');
-    if(String(e).includes('401')){ badge.textContent='need token'; badge.style.background='rgba(245,197,24,.15)'; badge.style.color='#f5c518'; }
-    else { badge.textContent='offline'; }
-  }
-}
-
-async function loadGraph(){
-  const limit = document.getElementById('fLimit').value;
-  const type = document.getElementById('fType').value;
-  const incl = document.getElementById('fEpisodes').checked ? 'true':'false';
-  document.getElementById('graphMeta').textContent='loading…';
-  try{
-    const data = await fetchJSON(`/api/graph?limit=${limit}&type=${encodeURIComponent(type)}&include_episodes=${incl}`);
-    lastGraph = data;
-    const visNodes = (data.nodes||[]).map(n=>{
-      const c = colorFor(n.type||n.group);
-      const size = n.type==='Episode' ? 6 : Math.max(9, Math.min(24, 9 + Math.log10(1+(n.access_count||0))*6 + (n.type==='Person'?2:0)));
-      return { id:n.id, label:n.label, group:n.group||n.type, title:`${n.label}\n${n.type} — ${n.description||''}\n aliases: ${(n.aliases||[]).join(', ')}`, color:{ background:c, border:'#0f1115', highlight:{ background:c, border:'#fff' }, hover:{ background:c, border:'#fff' } }, size, borderWidth:1, font:{ color:'#e6e8eb' } };
-    });
-    const visEdges = (data.edges||[]).map(e=>{
-      const from = e.source || e.from, to = e.target || e.to;
-      if(!from || !to) return null;
-      return { id:e.id, from, to, label:e.label, font:{ color:'#9aa0ad' } };
-    }).filter(Boolean);
-    nodesDS.clear(); edgesDS.clear(); nodesDS.add(visNodes); edgesDS.add(visEdges);
-    document.getElementById('graphMeta').textContent = `${visNodes.length} nodes · ${visEdges.length} edges`;
-    if(visNodes.length===0) toast('No entities yet — pour memories or remember()');
-  }catch(e){
-    document.getElementById('graphMeta').textContent='error';
-    if(String(e).includes('401')) toast('401 — set token top-right');
-    else toast(String(e).slice(0,60));
-    console.error(e);
+    e.status === 401 ? setStatus('need token', 'warn') : setStatus('offline', 'bad');
   }
 }
 
 async function loadEpisodes(){
   try{
-    const data = await fetchJSON('/api/episodes?limit=20');
-    const el=document.getElementById('epList'); el.innerHTML='';
-    (data.episodes||[]).slice(0,20).forEach(ep=>{
-      const d=document.createElement('div'); d.className='ep';
-      const tags=(ep.tags||[]).map(t=>`<span class="chip">${t}</span>`).join('');
-      d.innerHTML=`<div style="display:flex;justify-content:space-between;gap:6px"><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(ep.summary||ep.content||ep.id).slice(0,90)}</b><span class="badge">${ep.active?'active':'deleted'}</span></div><div style="color:var(--muted);margin:4px 0;font-size:11px;max-height:44px;overflow:hidden">${(ep.content||'').slice(0,180)}</div><div style="color:var(--muted);font-size:10px">${ep.source_agent_id||''} · ${ep.created_at||''}</div><div class="chips" style="margin-top:6px">${tags}</div>`;
-      el.appendChild(d);
-    });
-    if((data.episodes||[]).length===0) el.innerHTML='<div style="color:var(--muted);font-size:11px">No episodes yet</div>';
-  }catch(e){ /* ignore */ }
+    episodes = (await fetchJSON('/api/episodes?limit=20')).episodes || [];
+    if(selected === null) renderPanel();
+  }catch(e){ console.error(e); }
 }
 
-function showEdge(e){
-  const d=document.getElementById('detail');
-  const from = nodesDS.get(e.from)?.label || e.from;
-  const to = nodesDS.get(e.to)?.label || e.to;
-  d.innerHTML=`<div style="font-size:12px"><b>Relationship</b><div class="kv"><span>from</span><span>${from}</span></div><div class="kv"><span>to</span><span>${to}</span></div><div class="kv"><span>type</span><span><span class="badge">${e.label}</span></span></div></div>`;
+const POPS = ['results', 'help', 'settings'];
+let opener = null;
+function closePops(){
+  const hadFocus = POPS.some(id => $(id).contains(document.activeElement));
+  POPS.forEach(id => $(id).hidden = true);
+  if(hadFocus) opener?.focus();
 }
-
-async function showDetails(nodeId){
-  const d=document.getElementById('detail'); d.innerHTML='<div class="detail-empty">loading…</div>';
-  const node = nodesDS.get(nodeId);
-  if(!node) return;
-  // immediate info
-  d.innerHTML=`<div><div style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${node.color.background};width:12px;height:12px"></span><b style="font-size:14px">${node.label}</b><span class="badge ${String(node.group).toLowerCase()}">${node.group}</span></div><div style="color:var(--muted);font-size:11px;margin-top:4px">${nodeId}</div></div>`;
-  try{
-    const data = await fetchJSON(`/api/entity?name=${encodeURIComponent(node.label)}`);
-    const ent = data.entity||{};
-    const ctx = data.context||{};
-    const aliases = (ent.aliases||[]).join(', ')||'—';
-    const facts = ent.facts||[];
-    const eps = ent.episodes||[];
-    const edges = ctx.edges||[];
-    d.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:${node.color.background};width:12px;height:12px"></span><b style="font-size:14px">${ent.name||node.label}</b><span class="badge ${String(ent.type||node.group).toLowerCase()}">${ent.type||node.group||''}</span></div>
-      <div style="color:var(--muted);font-size:11px;margin-top:4px">${ent.id||nodeId} · ${ent.type||node.group||''}</div>
-      ${ent.description? `<div style="margin:8px 0;padding:8px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;font-size:12px;line-height:1.5">${ent.description}</div>`:''}
-      <div class="kv"><span>aliases</span><span>${aliases}</span></div>
-      <div class="kv"><span>facts</span><span>${facts.length}</span></div>
-      <div class="kv"><span>degree</span><span>${edges.length}</span></div>
-      ${facts.length? `<div style="margin-top:10px"><b style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Facts</b>${facts.map(f=>`<div class="ep" style="margin-top:6px">${f.content}<div style="color:var(--muted);font-size:10px;margin-top:4px">conf ${f.confidence} · ${f.id}</div></div>`).join('')}</div>`:''}
-      ${edges.length? `<div style="margin-top:10px"><b style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Neighborhood (1-3 hops)</b><div class="edges">${edges.slice(0,40).map(e=>`<div class="edge-row"><span>${e.from_name||e.from}</span> <b>${e.type}</b> <span>${e.to_name||e.to}</span></div>`).join('')}</div></div>`:''}
-      ${eps.length? `<div style="margin-top:10px"><b style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Episodes</b>${eps.map(ep=>`<div class="ep" style="margin-top:6px"><b>${(ep.summary||'').slice(0,80)}</b><div style="color:var(--muted);max-height:54px;overflow:hidden">${(ep.content||'').slice(0,180)}</div></div>`).join('')}</div>`:''}
-    `;
-  }catch(e){
-    d.innerHTML += `<div style="margin-top:8px;color:var(--red);font-size:11px">${String(e).slice(0,200)}</div>`;
-  }
+function openPop(id){
+  if(!POPS.some(p => $(p).contains(document.activeElement))) opener = document.activeElement;
+  POPS.forEach(p => $(p).hidden = p !== id);
+  // Search keeps the cursor in the box; the other two take focus.
+  if(id !== 'results') $(id).querySelector('input,button').focus();
 }
+function togglePop(id){ $(id).hidden ? openPop(id) : closePops(); }
+function clearRecall(){ if(recalled.size){ recalled = new Set(); draw(false); } }
+// Closing on purpose also drops the gold rings from the last search.
+function dismiss(){ recallSeq++; closePops(); clearRecall(); }
 
-async function expandNode(nodeId){
-  const node = nodesDS.get(nodeId);
-  if(!node) return;
-  toast('expanding…');
-  try{
-    const data = await fetchJSON(`/api/entity?name=${encodeURIComponent(node.label)}`);
-    const edges = data.context?.edges||[];
-    let added=0;
-    edges.forEach(e=>{
-      const ends = [
-        { id: e.source || e.from, label: e.from_name || e.from },
-        { id: e.target || e.to, label: e.to_name || e.to },
-      ];
-      ends.forEach(end=>{
-        if(!end.id) return;
-        if(!nodesDS.get(end.id)){
-          nodesDS.add({ id:end.id, label:end.label||end.id, group:'Concept', color:{ background:colorFor('Concept'), border:'#0f1115' }, size:10, title:end.label||end.id });
-          added++;
-        }
-      });
-      const fromId = e.source || e.from;
-      const toId = e.target || e.to;
-      if(!fromId || !toId) return;
-      const eid = `${fromId}->${e.type}->${toId}`;
-      if(!edgesDS.get(eid)) { edgesDS.add({ id:eid, from:fromId, to:toId, label:e.type }); added++; }
-    });
-    if(added===0) toast('nothing new');
-    else toast(`added ${added}`);
-  }catch(e){ toast(String(e).slice(0,40)); }
-}
+function savedTheme(){ try{ const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; }catch{ return null; } }
 
-async function doRecall(){
-  const q=document.getElementById('q').value.trim(); if(!q) return;
-  const out=document.getElementById('recallOut'); out.innerHTML='<div style="color:var(--muted);font-size:11px">searching…</div>';
-  try{
-    const data = await fetchJSON(`/api/recall?q=${encodeURIComponent(q)}&top_k=6`);
-    const hits=data.results||[]; document.getElementById('recallMeta').textContent = `${hits.length} hits`;
-    if(hits.length===0){ out.innerHTML='<div style="color:var(--muted);font-size:11px">No matches</div>'; return; }
-    out.innerHTML = hits.map(h=>`<div class="recall-hit"><div style="font-size:11px;line-height:1.5">${h.content.slice(0,280)}</div><div class="meta"><span class="badge">${h.kind}</span> score ${h.score} ${h.entities&&h.entities.length? '· '+h.entities.join(', '):''} ${h.still_valid?'':'· superseded'}</div></div>`).join('') + (data.graph_context? `<div style="margin-top:6px;color:var(--muted);font-size:10px">graph: ${(data.graph_context.entities_found||[]).join(', ')||'—'}<br>${(data.graph_context.paths||[]).slice(0,4).join(' · ')}</div>`:'');
-    // highlight recalled entities
-    if(data.graph_context?.entities_found){
-      const names = new Set(data.graph_context.entities_found.map(s=>s.toLowerCase()));
-      nodesDS.get().forEach(n=>{ if(names.has(n.label.toLowerCase())){ nodesDS.update({ id:n.id, borderWidth:3, color:{ background: n.color.background, border:'#f5c518' } }); } });
-    }
-  }catch(e){ out.innerHTML=`<div style="color:var(--red);font-size:11px">${String(e).slice(0,200)}</div>`; }
+function applyTheme(name){
+  document.documentElement.dataset.theme = name;
+  document.querySelectorAll('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.setTheme === name)));
+  if(!network) return;
+  renderChips();
+  draw(false);
+  renderPanel();
 }
 
 function refreshAll(){ refreshStats(); loadGraph(); loadEpisodes(); }
+function saveToken(){ localStorage.setItem(LS_KEY, $('token').value.trim()); closePops(); refreshAll(); }
 
-document.getElementById('btnReload').onclick=loadGraph;
-document.getElementById('btnFit').onclick=()=>network.fit({ animation:{ duration:400 } });
-document.getElementById('btnCenter').onclick=()=>network.fit({ animation:{ duration:400 } });
-document.getElementById('btnApply').onclick=loadGraph;
-document.getElementById('btnRecall').onclick=doRecall;
-document.getElementById('q').addEventListener('keydown', e=>{ if(e.key==='Enter') doRecall(); });
-document.getElementById('fLimit').addEventListener('input', e=>{ document.getElementById('limitVal').textContent=e.target.value; });
-document.getElementById('fPhysics').addEventListener('change', e=>{ network.setOptions({ physics:{ enabled:e.target.checked } }); if(e.target.checked) network.stabilize(60); });
-tokenInput.addEventListener('keydown', e=>{ if(e.key==='Enter'){ localStorage.setItem(LS_KEY, tokenInput.value.trim()); refreshAll(); } });
+$('token').value = localStorage.getItem(LS_KEY) || '';
+$('btnSave').onclick = saveToken;
+$('token').addEventListener('keydown', e => { if(e.key === 'Enter') saveToken(); });
+$('btnHelp').onclick = () => togglePop('help');
+$('btnSettings').onclick = () => togglePop('settings');
+$('searchForm').addEventListener('submit', e => { e.preventDefault(); doRecall(); });
+$('btnWhole').onclick = () => { closePops(); select(null); network.fit({ animation:{ duration:400 } }); };
+$('btnReload').onclick = () => { closePops(); refreshAll(); };
+$('network').addEventListener('keydown', onGraphKey);
+$('grip').onclick = () => $('side').classList.toggle('tall');
+$('fLimit').addEventListener('input', e => $('limitVal').textContent = e.target.value);
+$('fLimit').addEventListener('change', loadGraph);
+$('fPhysics').addEventListener('change', e => network.setOptions({ physics:{ enabled:e.target.checked } }));
+document.addEventListener('keydown', e => { if(e.key === 'Escape') dismiss(); });
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = closePops);
+function fitPlaceholder(){ $('q').placeholder = innerWidth <= 1180 ? 'Ask your memory' : 'Ask your memory, then press Enter'; }
+fitPlaceholder();
+document.querySelectorAll('[data-set-theme]').forEach(b => b.onclick = () => {
+  try{ localStorage.setItem(THEME_KEY, b.dataset.setTheme); }catch{}
+  applyTheme(b.dataset.setTheme);
+});
+// Until a theme is picked, keep following the system.
+const systemLight = matchMedia('(prefers-color-scheme: light)');
+systemLight.addEventListener('change', () => { if(!savedTheme()) applyTheme(systemLight.matches ? 'light' : 'dark'); });
+applyTheme(document.documentElement.dataset.theme);
+addEventListener('resize', fitPlaceholder);
+narrow.addEventListener('change', () => draw(false));
+if(matchMedia('(prefers-reduced-motion: reduce)').matches) $('fPhysics').checked = false;
 
-window.addEventListener('load', ()=>{ initNetwork(); refreshAll(); });
+initNetwork();
+renderChips();
+renderPanel();
+refreshAll();
 </script>
 </body>
 </html>
