@@ -14,7 +14,7 @@
 <script src="vendor/vis-network.min.js"></script>
 <style>
   :root{--bg:#0c0e13;--panel:#12151c;--card:#181b23;--control:#1c2029;--border:#2c323e;--line:#232834;--text:#e6e8eb;--muted:#9aa0ad;--accent:#a793ff;--green:#8be8b3;--red:#ff8a8a;--yellow:#f5c518;--field:#161922;--field-border:#7a72b0;--hover:#4a5263;--scroll:#2e3440;--shadow:rgba(0,0,0,.55);color-scheme:dark}
-  :root[data-theme=light]{--bg:#f7f8fb;--panel:#ffffff;--card:#ffffff;--control:#ffffff;--border:#d3d7e0;--line:#e2e5ec;--text:#1b1f2a;--muted:#565d6d;--accent:#5b3fd6;--green:#0f7a43;--red:#c02a2a;--yellow:#8a6100;--field:#ffffff;--field-border:#7a5fd6;--hover:#9aa2b4;--scroll:#c3c8d3;--shadow:rgba(30,35,60,.18);color-scheme:light}
+  :root[data-theme=light]{--bg:#edf0f7;--panel:#ffffff;--card:#ffffff;--control:#ffffff;--border:#d3d7e0;--line:#e2e5ec;--text:#1b1f2a;--muted:#565d6d;--accent:#5b3fd6;--green:#0f7a43;--red:#c02a2a;--yellow:#8a6100;--field:#ffffff;--field-border:#7a5fd6;--hover:#9aa2b4;--scroll:#c3c8d3;--shadow:rgba(30,35,60,.18);color-scheme:light}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:8px}
@@ -31,6 +31,7 @@
   h1{margin:0;font-size:17px;width:200px;flex:none}
   .search{flex:1;max-width:680px;min-width:0;position:relative}
   .search input{font-size:15px}
+  .version{font-size:11px;font-weight:400;color:var(--muted)}
   .spacer{flex:1}
   .stats{display:flex;gap:10px;color:var(--muted);font-size:12px;white-space:nowrap}
   .stats b{color:var(--text)}
@@ -119,7 +120,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>Mnemosyne</h1>
+    <h1>Mnemosyne <span class="version" title="Front-end version, see frontend/CHANGELOG.md">v3.0</span></h1>
     <div class="search">
     <form id="searchForm" role="search">
       <input id="q" type="search" placeholder="Ask your memory, then press Enter" aria-label="Ask your memory" autocomplete="off" />
@@ -153,7 +154,7 @@
     <div>Drag to move, scroll or pinch to zoom.</div>
     <div>Click a dot to see its connections. Double-click to expand them.</div>
     <div>Click a type to hide or show it.</div>
-    <div>Bigger dots have more connections.</div>
+    <div>The most connected memory sits in the centre. Planets orbit it, and small moons orbit the planet they belong to. Pull a planet and its moons follow; let go and it swings back into orbit.</div>
     <div>Keyboard, with the graph focused: Down goes to a neighbour, Left and Right circle around, Up goes back, Enter expands, + and - zoom.</div>
     <div>Search looks through your memories by meaning, keywords and connections.</div>
     <button type="button" data-close>Close</button>
@@ -170,9 +171,11 @@
       <button type="button" data-set-theme="light">Light</button>
       <button type="button" data-set-theme="dark">Dark</button>
     </div>
-    <label class="check"><input type="checkbox" id="fPhysics" checked /> Gentle motion (physics)</label>
+    <label class="check"><input type="checkbox" id="fPhysics" checked /> Motion (orbits and springs)</label>
+    <label class="check"><input type="checkbox" id="fLinks" /> Always show every link</label>
     <button id="btnReload">Reload graph</button>
     <div class="muted">Tap a dot to see its connections. Tap a type to hide or show it.</div>
+    <div class="muted">Front end v3.0 · Solar system</div>
     <button type="button" data-close>Close</button>
   </div>
 </div>
@@ -191,18 +194,27 @@ const $ = id => document.getElementById(id);
 // Graph colours are drawn on a canvas, so they live here rather than in CSS.
 const THEMES = {
   dark: {
-    types:{ Person:'#8f75ff', Project:'#3fb5ff', Service:'#ff7ab6', API:'#f5c518', Tool:'#2ecc71', Decision:'#ff8a3d', Concept:'#8be8b3', Task:'#c9bcff', Episode:'#9aa0ad' },
-    fallback:'#8b95a5', text:'#e6e8eb', halo:'#0c0e13', ring:'#ffffff', recall:'#f5c518',
-    edge:'#8a93b8', edgeAlpha:0.7, dimEdge:0.07, dimNode:0.12, hot:'#a793ff', edgeText:'#c9bcff', glow:'88'
+    types:{ Person:'#a696eb', Project:'#5eaee0', Product:'#e58178', Company:'#e3c869', Brand:'#eda1d3', Service:'#e576a3', API:'#adcd68', Tool:'#47b375', Website:'#45bdc9', Document:'#dcc7ac', Identifier:'#8b9fbd', Board:'#b88d6f', Decision:'#e0905c', Concept:'#8fd3b3', Task:'#d3c9f5', Location:'#71bea1', Event:'#e8a9a9', Episode:'#869ae8' },
+    unknown:'hsl(H 48% 68%)', text:'#eef0f4', halo:'#0c0e13', ring:'#ffffff', recall:'#f5c518',
+    edge:'#8a93b8', dimEdge:0.04, dimNode:0.14, hot:'#b7a6ff', edgeText:'#d3c8ff',
+    orbit:'#aab4dc', orbitAlpha:0.22, moonAlpha:0.1, link:0.3, crossLink:0.09
   },
   light: {
-    types:{ Person:'#6a48e0', Project:'#0b7fc4', Service:'#d63384', API:'#a87b00', Tool:'#138a4a', Decision:'#d35a0a', Concept:'#0f8f86', Task:'#9b6fd0', Episode:'#6b7280' },
-    fallback:'#64748b', text:'#1b1f2a', halo:'#f7f8fb', ring:'#1b1f2a', recall:'#c2410c',
-    edge:'#6b7394', edgeAlpha:0.85, dimEdge:0.1, dimNode:0.18, hot:'#5b3fd6', edgeText:'#4c32b8', glow:'55'
+    types:{ Person:'#6d50d0', Project:'#1b73af', Product:'#c13e34', Company:'#956e11', Brand:'#b23e93', Service:'#c52e6b', API:'#516c0c', Tool:'#1d7741', Website:'#0f7484', Document:'#835e35', Identifier:'#4f648c', Board:'#8e422a', Decision:'#bc5815', Concept:'#17785f', Task:'#8c67c5', Location:'#33725a', Event:'#ad5256', Episode:'#4960c5' },
+    unknown:'hsl(H 50% 38%)', text:'#161a26', halo:'#ffffff', ring:'#161a26', recall:'#c2410c',
+    edge:'#4d5680', dimEdge:0.05, dimNode:0.2, hot:'#5b3fd6', edgeText:'#4327b0',
+    orbit:'#3f4a7a', orbitAlpha:0.28, moonAlpha:0.13, link:0.3, crossLink:0.09
   }
 };
 const theme = () => THEMES[document.documentElement.dataset.theme] || THEMES.dark;
-const colorFor = t => Object.hasOwn(theme().types, t) ? theme().types[t] : theme().fallback;
+// A type we have no colour for still gets its own steady hue, made from its name.
+function colorFor(type){
+  const look = theme();
+  if(Object.hasOwn(look.types, type)) return look.types[type];
+  let h = 7;
+  for(const ch of String(type)) h = (h * 31 + ch.codePointAt(0)) % 360;
+  return look.unknown.replace('H', h);
+}
 const dot = type => { const d = el('span', {className:'dot'}); d.style.background = colorFor(type); return d; };
 const relName = t => String(t || '').replace(/_/g, ' ').toLowerCase();
 
@@ -247,10 +259,10 @@ function toast(msg){ clearTimeout(toastTimer); $('graphMeta').textContent = msg;
 function initNetwork(){
   network = new vis.Network($('network'), { nodes:nodesDS, edges:edgesDS }, {
     autoResize:true,
-    physics:{ solver:'forceAtlas2Based', forceAtlas2Based:{ gravitationalConstant:-55, centralGravity:0.008, springLength:100, springConstant:0.06, avoidOverlap:0.4 }, maxVelocity:40, minVelocity:0.8, stabilization:{ iterations:250, fit:true } },
-    interaction:{ hover:true, tooltipDelay:120, hideEdgesOnDrag:false },
-    nodes:{ shape:'dot', borderWidth:0, borderWidthSelected:3, font:{ size:14, face:'system-ui, Segoe UI, sans-serif', strokeWidth:4 } },
-    edges:{ smooth:{ type:'continuous' }, width:1, hoverWidth:1, selectionWidth:1, arrows:{ to:{ enabled:false } }, font:{ size:11, face:'system-ui, Segoe UI, sans-serif', strokeWidth:4 } }
+    physics:false,   // positions come from solarLayout()
+    interaction:{ hover:true, tooltipDelay:120 },
+    nodes:{ shape:'dot', borderWidth:0, borderWidthSelected:3 },
+    edges:{ width:1, hoverWidth:1, selectionWidth:1, arrows:{ to:{ enabled:false } }, font:{ size:11, face:'system-ui, Segoe UI, sans-serif', strokeWidth:4 } }
   });
   network.on('click', p => {
     closePops();
@@ -259,10 +271,306 @@ function initNetwork(){
     else select(null);
   });
   network.on('doubleClick', p => { if(p.nodes.length) expandNode(p.nodes[0]); });
-  network.on('stabilizationIterationsDone', () => {
-    network.setOptions({ physics:{ enabled:$('fPhysics').checked } });
-    selected === null ? network.fit() : focusSelection();
+  network.on('hoverNode', () => { hovering = true; });
+  network.on('blurNode', () => { hovering = false; });
+  network.on('dragStart', p => { dragged = p.nodes[0] ?? null; });
+  network.on('dragging', () => { if(dragged !== null && !moving()) followDrag(dragged); });
+  network.on('dragEnd', () => { if(dragged === null) ownView = true; dragged = null; });
+  network.on('zoom', () => { ownView = true; });
+  new ResizeObserver(() => { if(!ownView && selected === null) fitAll(false); }).observe($('network'));
+  network.on('beforeDrawing', drawOrbits);
+  network.on('afterDrawing', drawLabels);
+  requestAnimationFrame(orbit);
+}
+
+/* ---------- solar system ---------- */
+
+// One solar system: the most connected node is the centre, the next best connected
+// ones are planets on wide orbits, and everything else is a moon of the planet it
+// belongs to. Nodes with no links form a belt around the outside.
+let layout = { systems:[], place:new Map(), parent:new Map(), orbits:[], links:[], hubs:[], moons:[], radius:0 };
+let hovering = false, dragged = null;
+let ownView = false;   // true once the user has panned or zoomed
+
+const moonSize = deg => Math.min(15, 4 + Math.pow(deg, 0.7) * 1.3);
+const planetSize = deg => Math.min(38, 13 + Math.pow(deg, 0.55) * 1.9);
+
+function solarLayout(nodes, edges, degree){
+  const adj = new Map(nodes.map(n => [n.id, new Set()]));
+  edges.forEach(e => { if(e.from !== e.to){ adj.get(e.from).add(e.to); adj.get(e.to).add(e.from); } });
+
+  const linked = nodes.filter(n => adj.get(n.id).size);
+  const maxSuns = Math.max(1, Math.min(16, Math.round(Math.sqrt(nodes.length) * 0.7)));
+  let suns = linked.filter(n => adj.get(n.id).size >= 5).slice(0, maxSuns);
+  if(!suns.length) suns = linked.slice(0, 1);
+
+  const owner = new Map(suns.map(n => [n.id, n.id]));
+  // Between several suns, the least connected one says the most about a node.
+  linked.forEach(n => {
+    if(owner.has(n.id)) return;
+    const near = suns.filter(sun => adj.get(n.id).has(sun.id));
+    if(near.length) owner.set(n.id, near.at(-1).id);
   });
+  // Who each node hangs from: these are the only links drawn by default.
+  const parent = new Map([...owner].filter(([id, sun]) => id !== sun));
+  suns.slice(1).forEach(n => parent.set(n.id, suns[0].id));
+  const queue = [...owner.keys()];
+  for(let i = 0; i < queue.length; i++)
+    adj.get(queue[i]).forEach(id => { if(!owner.has(id)){ owner.set(id, owner.get(queue[i])); parent.set(id, queue[i]); queue.push(id); } });
+
+  const place = new Map();
+  const build = (sun, planets) => {
+    const sunR = (sun === suns[0] ? 1.5 : 1) * planetSize(degree.get(sun.id));
+    const sys = { id:sun.id, x:0, y:0, r:0, sunR, rings:[], R:0, a:0, w:0 };
+    place.set(sun.id, { sys, R:0, a:0, w:0, size:sunR });
+    addRings(sys, planets, sunR + 22);
+    return sys;
+  };
+  const addRings = (sys, planets, edge) => {
+    let i = 0;
+    while(i < planets.length){
+      const big = moonSize(degree.get(planets[i].id));
+      const R = edge + 16 + big, ring = [];
+      let used = 0;
+      for(; i < planets.length; i++){
+        const size = moonSize(degree.get(planets[i].id));
+        if(ring.length && used + size * 2 + 16 > R * Math.PI * 2) break;
+        ring.push([planets[i].id, size]); used += size * 2 + 16;
+      }
+      let a = sys.rings.length * 2.4;
+      ring.forEach(([id, size]) => {
+        const share = (size * 2 + 16) / used * Math.PI * 2;
+        place.set(id, { sys, R, a:a + share / 2, w:9 / (R + 20), size });
+        a += share;
+      });
+      sys.rings.push(R);
+      edge = R + big;
+    }
+    sys.r = edge + 8;
+  };
+  const systems = suns.map(sun => build(sun, nodes.filter(n => n.id !== sun.id && owner.get(n.id) === sun.id)));
+  if(!systems.length && !nodes.length) return { systems, place, parent, orbits:[], links:[], hubs:[], moons:[], radius:0 };
+  const loose = nodes.filter(n => !owner.has(n.id));
+  if(!systems.length) systems.push(build(loose.shift(), []));
+
+  // Fill the wide orbits from the inside out, best connected planets first.
+  const centre = systems[0], rest = systems.slice(1), orbits = [];
+  let edge = centre.r, i = 0;
+  while(i < rest.length){
+    const row = [];
+    let R = 0;
+    for(; i < rest.length; i++){
+      const tryRow = [...row, rest[i]], big = Math.max(...tryRow.map(o => o.r));
+      const tryR = edge + 24 + big;
+      // Neighbours on the orbit are kept apart by the straight line between them.
+      const need = tryRow.reduce((sum, o) => sum + 2 * Math.asin(Math.min(1, (o.r + 10) / tryR)), 0);
+      if(row.length && need > Math.PI * 2) break;
+      row.push(rest[i]); R = tryR;
+    }
+    const wide = row.map(o => 2 * Math.asin(Math.min(1, (o.r + 10) / R)));
+    const spare = (Math.PI * 2 - wide.reduce((a, b) => a + b, 0)) / row.length;
+    let a = orbits.length * 1.1 - Math.PI / 2;
+    row.forEach((o, k) => { a += (wide[k] + spare) / 2; Object.assign(o, { R, a, w:10 / R }); a += (wide[k] + spare) / 2; });
+    orbits.push(R);
+    edge = R + Math.max(...row.map(o => o.r));
+  }
+  if(loose.length){
+    const inner = centre.r, rings = centre.rings;
+    centre.rings = [];
+    addRings(centre, loose, edge + 14);
+    edge = centre.r; centre.r = inner; centre.belt = centre.rings; centre.rings = rings;
+  }
+  place.forEach((p, id) => { p.id = id; p.links = 0; });
+  const links = [];
+  edges.forEach(e => {
+    const a = place.get(e.from), b = place.get(e.to);
+    // The link to its own hub is already a spring of its own.
+    if(a === b || parent.get(e.from) === e.to || parent.get(e.to) === e.from) return;
+    const w = e.from === a.sys.id && e.to === b.sys.id ? 8 : 1;   // planets pull hard on each other
+    links.push([a, b, w]); a.links += w; b.links += w;
+  });
+  return {
+    systems, place, parent, orbits, links, radius:edge + 14,
+    hubs:systems.map(o => place.get(o.id)), moons:[...place.values()].filter(p => p.sys.id !== p.id)
+  };
+}
+
+// Nodes already on screen fly from where they were; new ones burst out of the centre.
+function launch(old){
+  snapAll();
+  if(!moving()) return;
+  layout.place.forEach((p, id) => {
+    const was = old.get(id);
+    if(was) Object.assign(p, { x:was.x, y:was.y, vx:was.vx, vy:was.vy });
+    else { p.x *= 0.12; p.y *= 0.12; }
+  });
+  speed = 100;
+}
+
+const moving = () => $('fPhysics').checked;
+
+// Where a node wants to be: its slot on the orbit around whatever it follows.
+// Planets follow the centre and moons follow their planet, as they are right now,
+// so a tug on one is passed down the chain.
+function spot(p){
+  const centre = layout.systems[0], hub = layout.place.get(p.sys.id);
+  if(p !== hub) return { x:hub.x + Math.cos(p.a) * p.R, y:hub.y + Math.sin(p.a) * p.R };
+  if(p.sys === centre) return { x:centre.x, y:centre.y };
+  const c = layout.place.get(centre.id);
+  return { x:c.x + Math.cos(p.sys.a) * p.sys.R, y:c.y + Math.sin(p.sys.a) * p.sys.R };
+}
+
+function snapAll(){   // hubs come first in layout.hubs, so everything they carry lands right
+  [...layout.hubs, ...layout.moons].forEach(p => Object.assign(p, spot(p), { vx:0, vy:0 }));
+}
+
+function syncPositions(){
+  layout.place.forEach((p, id) => {
+    const node = network.body.nodes[id];
+    if(node && id !== dragged){ node.x = p.x; node.y = p.y; }
+  });
+}
+
+// One step of the springs. Returns the fastest speed, so the caller knows when it is calm.
+const HUB = { pull:9, drag:1.8, tug:6 }, MOON = { pull:42, drag:4.2, tug:14 };
+function step(dt){
+  const held = dragged === null ? null : layout.place.get(dragged), all = [...layout.hubs, ...layout.moons];
+  if(held){
+    const node = network.body.nodes[dragged];
+    if(node){
+      // Remember how fast it is being pulled, so letting go throws it.
+      const cap = v => Math.max(-2600, Math.min(2600, v));
+      held.vx += (cap((node.x - held.x) / dt) - held.vx) * 0.35;
+      held.vy += (cap((node.y - held.y) / dt) - held.vy) * 0.35;
+      held.x = node.x; held.y = node.y;
+    }
+  }
+  all.forEach(p => { const t = spot(p); p.dx = t.x - p.x; p.dy = t.y - p.y; p.tx = p.ty = 0; });
+  // A node pulled out of place drags the nodes it is linked to along with it.
+  layout.links.forEach(([a, b, w]) => {
+    a.tx -= b.dx * w; a.ty -= b.dy * w; b.tx -= a.dx * w; b.ty -= a.dy * w;
+  });
+  let fastest = 0;
+  all.forEach(p => {
+    if(p === held) return;
+    const k = p.sys.id === p.id ? HUB : MOON, n = p.links || 1;
+    p.vx += (p.dx * k.pull + p.tx / n * k.tug - p.vx * k.drag) * dt;
+    p.vy += (p.dy * k.pull + p.ty / n * k.tug - p.vy * k.drag) * dt;
+  });
+  bump(all, held, dt);
+  all.forEach(p => {
+    if(p === held) return;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    fastest = Math.max(fastest, Math.abs(p.vx) + Math.abs(p.vy));
+  });
+  return fastest;
+}
+
+// Nodes push each other apart instead of passing through. A grid keeps this cheap.
+const CELL = 130;
+function bump(all, held, dt){
+  const grid = new Map();
+  all.forEach(p => {
+    const gx = Math.floor(p.x / CELL), gy = Math.floor(p.y / CELL);
+    for(let i = gx - 1; i <= gx + 1; i++) for(let j = gy - 1; j <= gy + 1; j++)
+      (grid.get(i + ',' + j) || []).forEach(q => {
+        let x = p.x - q.x, y = p.y - q.y, d = Math.hypot(x, y);
+        const over = p.size + q.size + 3 - d;
+        if(over <= 0) return;
+        if(d < 0.01){ x = Math.cos(p.a + 1); y = Math.sin(p.a + 1); d = 1; }
+        const push = over * 260 * dt / d, share = q.size / (p.size + q.size);
+        if(p !== held){ p.vx += x * push * share; p.vy += y * push * share; }
+        if(q !== held){ q.vx -= x * push * (1 - share); q.vy -= y * push * (1 - share); }
+      });
+    const key = gx + ',' + gy;
+    grid.has(key) ? grid.get(key).push(p) : grid.set(key, [p]);
+  });
+}
+
+let lastFrame = 0, speed = 0;
+function orbit(now){
+  requestAnimationFrame(orbit);
+  if(!moving() || document.hidden || !layout.systems.length){ lastFrame = now; return; }
+  // The orbits never stop; they only slow down while you point at or read about a node.
+  const pace = hovering ? 0.15 : selected !== null ? 0.4 : 1;
+  const lively = dragged !== null || speed > 80;
+  if(now - lastFrame < (lively ? 14 : 32)) return;   // full frame rate only when something flies
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  layout.place.forEach(p => { p.a += p.w * dt * pace; });
+  layout.systems.forEach(o => { o.a += o.w * dt * pace; });
+  const n = Math.ceil(dt * 60);
+  for(let i = 0; i < n; i++) speed = step(dt / n);
+  syncPositions();
+  network.redraw();
+}
+
+// With motion switched off there are no springs: a dragged node simply gets a new orbit.
+function followDrag(id){
+  const p = layout.place.get(id), node = network.body.nodes[id];
+  if(!p || !node) return;
+  const centre = layout.systems[0], hub = layout.place.get(p.sys.id), c = layout.place.get(centre.id);
+  if(p === c){ centre.x = node.x; centre.y = node.y; }
+  else if(p === hub){ p.sys.R = Math.hypot(node.x - c.x, node.y - c.y); p.sys.a = Math.atan2(node.y - c.y, node.x - c.x); }
+  else { p.R = Math.hypot(node.x - hub.x, node.y - hub.y); p.a = Math.atan2(node.y - hub.y, node.x - hub.x); }
+  snapAll(); syncPositions();
+}
+
+function fitAll(animate){
+  if(!layout.systems.length) return;
+  const { x, y } = layout.systems[0], size = layout.radius * 2;
+  const box = $('network'), chips = $('chips').offsetHeight + 16;
+  network.setSize('100%', '100%'); network.redraw();   // the canvas can lag behind its box
+  ownView = false;
+  const scale = Math.min(1.4, box.clientWidth / size, (box.clientHeight - chips) / size);
+  network.moveTo({ position:{ x, y }, scale, offset:{ x:0, y:chips / 2 }, animation:animate ? { duration:400 } : false });
+}
+
+function drawOrbits(ctx){
+  if(!layout.systems.length) return;
+  const look = theme(), quiet = selected === null ? 1 : 0.4, centre = layout.hubs[0];
+  const circle = (o, R) => { ctx.beginPath(); ctx.arc(o.x, o.y, R, 0, Math.PI * 2); ctx.stroke(); };
+  ctx.save();
+  ctx.strokeStyle = look.orbit; ctx.lineWidth = 1 / network.getScale();
+  ctx.globalAlpha = look.orbitAlpha * quiet;
+  layout.orbits.forEach(R => circle(centre, R));
+  ctx.globalAlpha = look.moonAlpha * quiet;
+  layout.systems.forEach((o, i) => o.rings.forEach(R => circle(layout.hubs[i], R)));
+  ctx.restore();
+}
+
+// Labels keep one readable size on screen and are only drawn where they fit.
+let labelOrder = [];
+const widths = new Map();
+function drawLabels(ctx){
+  const look = theme(), scale = network.getScale(), px = 1 / scale;
+  const a = network.DOMtoCanvas({ x:0, y:0 }), b = network.DOMtoCanvas({ x:$('network').clientWidth, y:$('network').clientHeight });
+  const taken = layout.hubs.map(o => ({ id:o.id, l:o.x - o.size, r:o.x + o.size, t:o.y - o.size, b:o.y + o.size }));
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  labelOrder.forEach(({ id, text, sun, always }) => {
+    const node = network.body.nodes[id];
+    if(!node) return;
+    const r = node.options.size;
+    if(!always && r * scale < 7) return;
+    if(node.x < a.x || node.x > b.x || node.y < a.y || node.y > b.y) return;
+    const big = sun || id === selected, font = `${big ? narrow.matches ? '600 12px' : '600 14px' : '12px'} system-ui, "Segoe UI", sans-serif`;
+    const cacheKey = font + text;
+    if(!widths.has(cacheKey)){ ctx.font = font; widths.set(cacheKey, ctx.measureText(text).width); }
+    const w = (widths.get(cacheKey) / 2 + 3) * px, h = (big ? 9 : 8) * px, gap = r + 3 * px;
+    const at = [[0, gap + h], [0, -gap - h], [gap + w, 0], [-gap - w, 0]].find(([dx, dy]) => {
+      const box = { id, l:node.x + dx - w, r:node.x + dx + w, t:node.y + dy - h, b:node.y + dy + h };
+      if(taken.some(o => o.id !== id && box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) return false;
+      taken.push({ ...box, id:null });
+      return true;
+    });
+    if(!at) return;
+    ctx.font = font.replace(/\d+px/, size => parseFloat(size) * px + 'px');
+    ctx.lineWidth = 4 * px; ctx.strokeStyle = look.halo; ctx.fillStyle = look.text;
+    ctx.strokeText(text, node.x + at[0], node.y + at[1]);
+    ctx.fillText(text, node.x + at[0], node.y + at[1]);
+  });
+  ctx.restore();
 }
 
 function visibleGraph(){
@@ -282,51 +590,62 @@ function neighbours(id, edges){
   return near;
 }
 
-// Re-applies size, labels and highlight to the visible graph.
-// reset=true swaps the whole data set and lets the layout settle again.
+// Re-applies size, colour and highlight to the visible graph.
+// reset=true also lays the systems out again and shows the whole graph.
 function draw(reset){
   const { nodes, edges, degree } = visibleGraph();
   if(selected !== null && !degree.has(selected)) selected = null;
+  if(reset){
+    const old = layout.place;
+    layout = solarLayout(nodes, edges, degree); hovering = false; dragged = null;
+    launch(old);
+  }
   const near = selected === null ? null : neighbours(selected, edges).add(selected);
   const look = theme();
-  const maxLabels = narrow.matches ? 5 : 14;
-  const labelled = new Set((near ? nodes.filter(n => near.has(n.id)) : nodes).slice(0, maxLabels).map(n => n.id));
-  if(selected !== null) labelled.add(selected);
+  const isSun = id => layout.place.get(id)?.sys.id === id;
+
+  labelOrder = nodes.filter(n => !near || near.has(n.id)).map(n => ({
+    id:n.id, sun:isSun(n.id), always:Boolean(near) || isSun(n.id),
+    text:n.label.length > 28 ? n.label.slice(0, 27) + '…' : n.label
+  })).sort((a, b) => (b.id === selected) - (a.id === selected) || b.sun - a.sun);
 
   const visNodes = nodes.map(n => {
-    const c = colorFor(n.type);
+    const c = colorFor(n.type), p = layout.place.get(n.id);
     const marked = n.id === selected || recalled.has(n.id);
-    const size = Math.min(52, 5 + Math.pow(degree.get(n.id), 0.8) * 3.4) * (marked ? 1.3 : 1);
     const ring = n.id === selected ? look.ring : recalled.has(n.id) ? look.recall : null;
+    const border = ring || c;
     return {
-      id:n.id, size,
-      font:{ size: Math.round(Math.min(32, 15 + size * 0.4)), color:look.text, strokeColor:look.halo },
-      label: labelled.has(n.id) ? n.label : ' ',
+      id:n.id, x:p.x, y:p.y,
+      size: p.size * (marked ? 1.25 : 1),
       title: [n.label + ' · ' + n.type, n.description, n.aliases.length ? 'aliases: ' + n.aliases.join(', ') : ''].filter(Boolean).join('\n'),   // plain text to vis
       opacity: near && !near.has(n.id) ? look.dimNode : 1,
       borderWidth: ring ? 3 : 0,
-      color:{ background:c, border:ring || c, highlight:{ background:c, border:look.ring }, hover:{ background:c, border:look.ring } },
-      shadow: size > 18 && (!near || near.has(n.id)) ? { enabled:true, color:c + look.glow, size:22, x:0, y:0 } : { enabled:false }
+      color:{ background:c, border, highlight:{ background:c, border:look.ring }, hover:{ background:c, border:look.ring } }
     };
   });
+  // At rest only the link to a node's own planet is shown; selecting a node shows all of its links.
   let labels = 0;
   const visEdges = edges.map(e => {
     const hot = e.from === selected || e.to === selected;
+    const own = layout.parent.get(e.from) === e.to || layout.parent.get(e.to) === e.from;
     return {
       id:e.id, from:e.from, to:e.to,
+      // vis keeps the old label when updated with '', so clear with a space
       label: hot && ++labels <= 12 ? relName(e.label) : ' ',
       title: relName(e.label),
       font:{ color:look.edgeText, strokeColor:look.halo },
+      hidden: !hot && !own && !$('fLinks').checked,
+      smooth: false,
       width: hot ? 1.8 : 1,
-      color:{ color: hot ? look.hot : look.edge, opacity: hot ? 1 : near ? look.dimEdge : look.edgeAlpha, highlight:look.hot, hover:look.hot }
+      color:{ color: hot ? look.hot : look.edge, opacity: hot ? 0.9 : near ? look.dimEdge : own ? look.link : look.crossLink, highlight:look.hot, hover:look.hot }
     };
   });
 
   if(reset){
     nodesDS.clear(); edgesDS.clear();
-    network.setOptions({ physics:{ enabled:true } });
     nodesDS.add(visNodes); edgesDS.add(visEdges);
-    network.stabilize(250);
+    if(selected === null) fitAll(false);
+    else { network.selectNodes([selected], false); focusSelection(); }
   } else {
     nodesDS.update(visNodes); edgesDS.update(visEdges);
   }
@@ -393,7 +712,7 @@ function onGraphKey(ev){
 }
 
 function renderChips(){
-  const types = new Set([...Object.keys(theme().types), ...[...graph.nodes.values()].map(n => n.type), ...hidden]);
+  const types = new Set([...[...graph.nodes.values()].map(n => n.type), ...hidden, 'Episode'].sort());
   $('chips').replaceChildren(...[...types].map(type => {
     const b = el('button', { type:'button', className:'chip' }, dot(type), type);
     b.setAttribute('aria-pressed', String(!hidden.has(type)));
@@ -454,7 +773,7 @@ async function expandNode(id){
       const eid = `${from}->${e.type}->${to}`;
       if(!graph.edges.has(eid)){ graph.edges.set(eid, { id:eid, from, to, label:e.type }); added++; }
     });
-    if(added){ network.setOptions({ physics:{ enabled:true } }); draw(false); renderPanel(); network.stabilize(120); toast(`added ${added}`); }
+    if(added){ draw(true); renderPanel(); toast(`added ${added}`); }
     else toast('nothing new');
   }catch(e){ console.error(e); toast('Could not expand'); }
 }
@@ -655,13 +974,14 @@ $('token').addEventListener('keydown', e => { if(e.key === 'Enter') saveToken();
 $('btnHelp').onclick = () => togglePop('help');
 $('btnSettings').onclick = () => togglePop('settings');
 $('searchForm').addEventListener('submit', e => { e.preventDefault(); doRecall(); });
-$('btnWhole').onclick = () => { closePops(); select(null); network.fit({ animation:{ duration:400 } }); };
+$('btnWhole').onclick = () => { closePops(); select(null); fitAll(true); };
 $('btnReload').onclick = () => { closePops(); refreshAll(); };
 $('network').addEventListener('keydown', onGraphKey);
+$('fPhysics').onchange = () => { snapAll(); syncPositions(); network.redraw(); };
+$('fLinks').onchange = () => draw(false);
 $('grip').onclick = () => $('side').classList.toggle('tall');
 $('fLimit').addEventListener('input', e => $('limitVal').textContent = e.target.value);
 $('fLimit').addEventListener('change', loadGraph);
-$('fPhysics').addEventListener('change', e => network.setOptions({ physics:{ enabled:e.target.checked } }));
 document.addEventListener('keydown', e => { if(e.key === 'Escape') dismiss(); });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closePops);
 function fitPlaceholder(){ $('q').placeholder = innerWidth <= 1180 ? 'Ask your memory' : 'Ask your memory, then press Enter'; }
@@ -675,7 +995,7 @@ const systemLight = matchMedia('(prefers-color-scheme: light)');
 systemLight.addEventListener('change', () => { if(!savedTheme()) applyTheme(systemLight.matches ? 'light' : 'dark'); });
 applyTheme(document.documentElement.dataset.theme);
 addEventListener('resize', fitPlaceholder);
-narrow.addEventListener('change', () => draw(false));
+narrow.addEventListener('change', () => setTimeout(() => draw(true), 100));
 if(matchMedia('(prefers-reduced-motion: reduce)').matches) $('fPhysics').checked = false;
 
 initNetwork();
